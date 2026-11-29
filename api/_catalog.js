@@ -51,6 +51,11 @@ const CATALOG = [
   ['Dr.Jart+ Ceramidin чийгшүүлэх крем', '닥터자르트 세라마이딘 크림', '닥터자르트'],
   ['Medicube Zero нүх сүвний пад', '메디큐브 제로 모공 패드', '메디큐브'],
   ['Illiyoon Ceramide Ato лосьон', '일리윤 세라마이드 아토 로션', '일리윤'],
+  // 2026-11-29 бот: өвлийн гар/уруулын арчилгаа (Olive Young рэйтинг, GlowPick)
+  ['Kamill гарын тос Classic', '카밀 핸드 앤 네일 크림 클래식', '카밀'],
+  ['Illiyoon Ceramide үнэргүй гарын тос', '일리윤 세라마이드 핸드크림 무향', '일리윤'],
+  ['Bringgreen Bamboo Hyalu уруулын эссенс', '브링그린 대나무 히알루 립 에센스', '브링그린'],
+  ['rom&nd Glasting Melting уруулын бам', '롬앤 글래스팅 멜팅 밤', '롬앤'],
   // Musinsa
   ['Musinsa Standard оверсайз хүрэм', '무신사 스탠다드 오버사이즈 자켓', '무신사'],
   ['Covernat лого худади', '커버낫 후드', '커버낫'],
