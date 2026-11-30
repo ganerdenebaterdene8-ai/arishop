@@ -1,6 +1,7 @@
 import React from 'react';
 import { Composition } from 'remotion';
 import { Daily, DailyProps } from './Daily';
+import { Promo, PromoProps } from './Promo';
 
 const defaults: DailyProps = {
   image: 'product.jpg',
@@ -12,7 +13,21 @@ const defaults: DailyProps = {
   site: 'arishopkorea.mn',
 };
 
+const promoDefaults: PromoProps = {
+  handle: 'ARISHOPKOREA.MN',
+  topTag: 'СОЛОНГОСООС',
+  title: 'Өвөл',
+  titleAccent: 'арьсаа хамгаал',
+  sticker: 'ТОП',
+  bigNumber: '5',
+  pills: ['OLIVE YOUNG', 'ЖИНХЭНЭ'],
+  items: ['Anua 77 тоник', 'Round Lab нарны тос', 'Torriden серум', 'COSRX снейл эссенс', 'Aestura крем'],
+  badge: 'DM БИЧЭЭРЭЙ',
+  ticker: ['АРИШОП', '7–14 ХОНОГТ ХҮРГЭНЭ', 'СОЛОНГОС БАРАА', 'QPAY', 'ARISHOPKOREA.MN'],
+};
+
 export const Root: React.FC = () => (
+  <>
   <Composition
     id="Daily"
     component={Daily}
@@ -22,4 +37,6 @@ export const Root: React.FC = () => (
     height={1920}
     defaultProps={defaults}
   />
+  <Composition id="Promo" component={Promo} durationInFrames={450} fps={30} width={1080} height={1920} defaultProps={promoDefaults} />
+  </>
 );
