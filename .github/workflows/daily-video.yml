@@ -9,6 +9,11 @@ on:
         description: 'Зөвхөн видео үүсгэх (Facebook-т тавихгүй)'
         type: boolean
         default: true
+      style:
+        description: 'Загвар (хоосон = ээлжлэн)'
+        type: choice
+        options: ['', 'daily', 'cinematic']
+        default: ''
 
 jobs:
   video:
@@ -21,6 +26,16 @@ jobs:
           node-version: 20
       - name: ffmpeg суулгах
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Арын дэвсгэр арилгах загвар (кэш)
+        uses: actions/cache@v4
+        with:
+          path: ~/.u2net
+          key: rembg-isnet-general-use-v1
+      - name: rembg суулгах
+        run: pip install -q "rembg[cpu]"
       - name: Remotion суулгах
         working-directory: video
         run: npm ci --no-audit --no-fund
@@ -30,6 +45,7 @@ jobs:
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+          VIDEO_STYLE: ${{ inputs.style }}
         run: node scripts/daily-video.mjs
       - name: Видеог хадгалах
         if: always()
