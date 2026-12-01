@@ -138,6 +138,28 @@ export function renderRemotion({ imagePath, name, mnt, priceText, hook, category
   return outFile;
 }
 
+
+// "Кино мэт" загвар: барааны арын дэвсгэрийг арилгаж (scripts/cutout.py, rembg) хөвүүлнэ.
+// Сондгой өдөр Cinematic, тэгш өдөр Daily (неон) — VIDEO_STYLE=daily|cinematic-ээр хүчээр сонгоно.
+export function pickStyle(day) {
+  const forced = (process.env.VIDEO_STYLE || '').toLowerCase();
+  if (forced === 'daily' || forced === 'cinematic') return forced;
+  return day % 2 ? 'cinematic' : 'daily';
+}
+export function renderCinematic({ imagePath, name, mnt, priceText, outFile }) {
+  const VDIR = path.join(ROOT, 'video');
+  fs.mkdirSync(path.join(VDIR, 'public'), { recursive: true });
+  const cut = path.join(VDIR, 'public', 'cutout.png');
+  execFileSync('python3', [path.join(ROOT, 'scripts/cutout.py'), imagePath, cut], { stdio: 'inherit' });
+  const props = { cutout: 'cutout.png', name, price: Number(mnt), priceText: priceText || null, tagline: 'Солонгосоос шууд', site: 'arishopkorea.mn' };
+  const propsFile = path.join(OUT, 'props.json');
+  fs.writeFileSync(propsFile, JSON.stringify(props));
+  const args = ['remotion', 'render', 'src/index.ts', 'Cinematic', outFile, '--props=' + propsFile, '--codec=h264', '--crf=20'];
+  if (process.env.REMOTION_BROWSER) args.push('--browser-executable=' + process.env.REMOTION_BROWSER);
+  execFileSync('npx', args, { cwd: VDIR, stdio: 'inherit' });
+  return outFile;
+}
+
 async function postVideo(file, description) {
   const PAGE = process.env.FB_PAGE_ID, TOKEN = process.env.FB_PAGE_TOKEN;
   if (!PAGE || !TOKEN) throw new Error('FB_PAGE_ID / FB_PAGE_TOKEN тохируулаагүй');
@@ -170,8 +192,20 @@ async function main() {
     const outFile = path.join(OUT, 'daily.mp4');
     let video;
     try {
-      video = renderRemotion({ imagePath, name, mnt: p.mnt, priceText: isFresh(p) ? null : 'Үнэ: DM-ээр', hook, category: categoryOf(name), outFile });
-      console.log('Remotion видео бэлэн');
+      const pt = isFresh(p) ? null : 'Үнэ: DM-ээр';
+      const style = pickStyle(day);
+      if (style === 'cinematic') {
+        try {
+          video = renderCinematic({ imagePath, name, mnt: p.mnt, priceText: pt, outFile });
+          console.log('Remotion видео бэлэн (cinematic)');
+        } catch (e) {
+          console.error('Cinematic алдаа, неон загвараар хийнэ:', e.message || e);
+        }
+      }
+      if (!video) {
+        video = renderRemotion({ imagePath, name, mnt: p.mnt, priceText: pt, hook, category: categoryOf(name), outFile });
+        console.log('Remotion видео бэлэн (daily)');
+      }
     } catch (e) {
       console.error('Remotion алдаа, энгийн загвараар хийнэ:', e.message || e);
       video = render({ imagePath, name, mnt: p.mnt, price: isFresh(p) ? fmt(p.mnt) + '₮' : 'Үнэ: DM-ээр', hook, outFile });
