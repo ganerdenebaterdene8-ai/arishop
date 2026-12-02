@@ -23,18 +23,28 @@ async function load(){
   orders=await r.json();
   $('list').innerHTML=orders.length?orders.map((o,i)=>{const n=STEPS[STEPS.indexOf(o.status)+1];
     return '<div class="card"><b>'+esc(o.id)+'</b> · '+esc(o.status)+'<div class="meta">'+esc(o.name)+' · '+esc(o.phone)+'<br>'+esc(o.address)+
-    '<br>'+Number(o.krw).toLocaleString()+'₩ → <b>'+Number(o.totalMnt).toLocaleString()+'₮</b>'+
+    (o.krw?'<br>'+Number(o.krw).toLocaleString()+'₩ → ':'<br>')+
+    (o.pointsUsed?'Дүн '+Number(o.subtotalMnt).toLocaleString()+'₮ − оноо '+Number(o.pointsUsed).toLocaleString()+' = ':'')+'<b>Төлөх: '+Number(o.totalMnt).toLocaleString()+'₮</b>'+
+    (o.pointsEarned?'<br>⭐ +'+Number(o.pointsEarned).toLocaleString()+' оноо олгосон':'')+
+    (o.items&&o.items.length?'<br>'+o.items.map(it=>esc(it.name)+' ×'+Number(it.qty||1)+' · '+esc(it.price)+(it.coupang&&/^https?:\/\//.test(it.coupang)?' <a target="_blank" rel="noopener" href="'+esc(it.coupang)+'">линк</a>':'')).join('<br>'):'')+
     (o.link&&/^https?:\/\//.test(o.link)?'<br><a target="_blank" rel="noopener" href="'+esc(o.link)+'">Барааны линк</a>':'')+'</div>'+
-    (n?'<button data-i="'+i+'">→ '+n+'</button>':'')+'</div>'}).join(''):'<p>Захиалга алга.</p>';
+    (o.status!=='Цуцалсан'&&n?'<button data-i="'+i+'">→ '+n+'</button> ':'')+
+    (o.status!=='Цуцалсан'&&o.status!==STEPS[STEPS.length-1]?'<button data-c="'+i+'" style="background:#a11">Цуцлах</button>':'')+'</div>'}).join(''):'<p>Захиалга алга.</p>';
 }
 $('list').onclick=async e=>{
+  const c=e.target.dataset&&e.target.dataset.c;
+  if(c!==undefined){const o=orders[c];
+    if(!confirm(o.id+' захиалгыг цуцлах уу?'+(o.pointsUsed?' Хассан '+o.pointsUsed+' оноо буцаана.':'')))return;
+    e.target.disabled=true;
+    const r=await fetch('/api/orders',{method:'PATCH',headers:{'Content-Type':'application/json','x-admin-key':$('key').value},body:JSON.stringify({id:o.id,cancel:true})});
+    const j=await r.json();$('msg').textContent=o.id+(r.ok?' цуцлагдлаа'+(j.pointsNote?' · '+j.pointsNote:''):' · '+(j.error||'алдаа'));load();return}
   const i=e.target.dataset&&e.target.dataset.i;if(i===undefined)return;
   const o=orders[i],next=STEPS[STEPS.indexOf(o.status)+1];
   if(next==='Төлбөр баталгаажсан'&&!confirm(o.id+': '+Number(o.totalMnt).toLocaleString()+'₮ орсныг шалгасан уу?'))return;
   e.target.disabled=true;
   const r=await fetch('/api/orders',{method:'PATCH',headers:{'Content-Type':'application/json','x-admin-key':$('key').value},body:JSON.stringify({id:o.id,status:next})});
   const j=await r.json();
-  $('msg').textContent=o.id+' → '+next+(j.notified?' · Messenger-ээр мэдэгдлээ':' · 24 цаг өнгөрсөн тул зөвхөн хянах хуудсанд харагдана');
+  $('msg').textContent=o.id+' → '+next+(j.pointsNote?' · '+j.pointsNote:'')+(o.psid?(j.notified?' · Messenger-ээр мэдэгдлээ':' · 24 цаг өнгөрсөн тул зөвхөн хянах хуудсанд харагдана'):'');
   load();
 };
 $('open').onclick=load;
