@@ -7,7 +7,7 @@
 //         { id, items:[{name,price,qty,coupang}], phone, address, cargo, usePoints } → { id, subtotalMnt, pointsUsed, totalMnt, points }
 // Оноо: хэрэглэгч "Хүлээлгэн өгсөн" болоход төлсөн дүнгийн POINTS_RATE (1%)-ийг авна.
 import { getOrder, saveOrder, listOrders, lastUserMsg, dbReady } from './_db.js';
-import { phoneFromReq, normPhone, spendPoints, addPoints, balance, once, tooMany, POINTS_RATE } from './_points.js';
+import { phoneFromReq, normPhone, spendPoints, addPoints, balance, grantOnce, tooMany, POINTS_RATE } from './_points.js';
 import { sendText } from './_meta.js';
 import { fmt } from './_pricing.js';
 
@@ -74,7 +74,13 @@ export default async function handler(req, res) {
       subtotalMnt, pointsUsed, totalMnt: subtotalMnt - pointsUsed,
       status: STATUSES[0], createdAt: now, updatedAt: now, history: [{ status: STATUSES[0], at: now }],
     };
-    await saveOrder(o);
+    try {
+      await saveOrder(o);
+    } catch (err) {
+      // Захиалга хадгалагдаагүй бол хассан оноог буцаана
+      if (pointsUsed > 0) await addPoints(account, pointsUsed, 'Захиалга бүртгэгдээгүй тул буцаав', id).catch((e) => console.error('refund', e));
+      throw err;
+    }
     return res.json({ id, subtotalMnt, pointsUsed, totalMnt: o.totalMnt, points: account ? await balance(account) : null });
   }
 
@@ -95,14 +101,13 @@ export default async function handler(req, res) {
 
     // Оноо: цуцалбал хассан оноог буцаана, хүлээлгэн өгвөл төлсөн дүнгийн 1%-ийг олгоно
     let pointsNote = null;
-    if (o.account && cancel && o.pointsUsed > 0 && (await once('refund:' + o.id))) {
-      await addPoints(o.account, o.pointsUsed, 'Цуцалсан захиалгын оноо буцаав', o.id);
+    if (o.account && cancel && o.pointsUsed > 0 &&
+        (await grantOnce('refund:' + o.id, o.account, o.pointsUsed, 'Цуцалсан захиалгын оноо буцаав', o.id))) {
       pointsNote = '+' + o.pointsUsed + ' оноо буцаав';
     }
-    if (o.account && next === delivered && (await once('award:' + o.id))) {
+    if (o.account && next === delivered) {
       const earn = Math.floor((o.totalMnt || 0) * POINTS_RATE);
-      if (earn > 0) {
-        await addPoints(o.account, earn, 'Захиалгын урамшуулал', o.id);
+      if (await grantOnce('award:' + o.id, o.account, earn, 'Захиалгын урамшуулал', o.id)) {
         o.pointsEarned = earn;
         pointsNote = '+' + earn + ' оноо олгов';
       }

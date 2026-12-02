@@ -70,10 +70,15 @@ export async function tooMany(key, max, windowSec) {
 
 export const balance = async (phone) => Number((await cmd('GET', 'pts:' + phone)) || 0);
 
+// Түүх зөвхөн харуулахад зориулагдсан тул бичиж чадаагүй ч үлдэгдэлд нөлөөлөхгүй
 async function log(phone, delta, reason, orderId) {
-  const e = JSON.stringify({ delta, reason, orderId: orderId || null, at: Date.now() });
-  await cmd('LPUSH', 'ptslog:' + phone, e);
-  await cmd('LTRIM', 'ptslog:' + phone, 0, 99);
+  try {
+    const e = JSON.stringify({ delta, reason, orderId: orderId || null, at: Date.now() });
+    await cmd('LPUSH', 'ptslog:' + phone, e);
+    await cmd('LTRIM', 'ptslog:' + phone, 0, 99);
+  } catch (err) {
+    console.error('ptslog', err);
+  }
 }
 
 export async function history(phone, n = 20) {
@@ -103,7 +108,27 @@ export async function spendPoints(phone, n, reason, orderId) {
   return left;
 }
 
-// Нэг захиалгад нэг л удаа (олгох/буцаах) — давхар дарахаас хамгаална
-export async function once(key) {
-  return (await cmd('SET', 'once:' + key, 1, 'NX')) === 'OK';
+// Нэг захиалгад нэг л удаа олгох/буцаах. Тэмдэг ба үлдэгдлийг нэг атом үйлдлээр
+// бичдэг тул нэг нь амжиж нөгөө нь бүтэлгүйтэх боломжгүй (дахин оролдоход аюулгүй).
+const GRANT_ONCE_LUA =
+  "if redis.call('SET',KEYS[1],1,'NX') then return redis.call('INCRBY',KEYS[2],ARGV[1]) end return -1";
+
+export async function grantOnce(key, phone, n, reason, orderId) {
+  n = Math.floor(n);
+  if (!(n > 0)) return false;
+  const r = Number(await cmd('EVAL', GRANT_ONCE_LUA, 2, 'once:' + key, 'pts:' + phone, n));
+  if (r < 0) return false;
+  await log(phone, n, reason, orderId);
+  return true;
 }
+
+// Нэвтрэх оролдлого: зөвхөн бүтэлгүйтлийг тоолно
+export async function loginLocked(phone) {
+  const [a, b] = await Promise.all([cmd('GET', 'rl:lf:' + phone), cmd('GET', 'rl:lfd:' + phone)]);
+  return Number(a || 0) >= 10 || Number(b || 0) >= 30;
+}
+export async function loginFailed(phone) {
+  await tooMany('lf:' + phone, 1e9, 900);
+  await tooMany('lfd:' + phone, 1e9, 86400);
+}
+export const loginOk = (phone) => cmd('DEL', 'rl:lf:' + phone);
