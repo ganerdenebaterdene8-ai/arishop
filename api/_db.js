@@ -48,10 +48,6 @@ export async function getOrder(id) {
 
 export async function listOrders(limit = 100) {
   const ids = (await cmd('ZREVRANGE', 'orders', 0, limit - 1)) || [];
-  const out = [];
-  for (const id of ids) {
-    const o = await getOrder(id);
-    if (o) out.push(o);
-  }
-  return out;
+  const all = await Promise.all(ids.map((id) => getOrder(id)));
+  return all.filter(Boolean);
 }

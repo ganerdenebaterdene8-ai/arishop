@@ -1,12 +1,16 @@
 // Захиалга:
 //   GET  /api/orders?id=ARI-1001           → нийтэд (зөвхөн явц, утас/хаяг харуулахгүй)
 //   GET  /api/orders?all=1   + x-admin-key → бүх захиалга (админ)
+//   GET   /api/orders?mine=1   (Bearer)          → { ids } — нэвтэрсэн хэрэглэгчийн өөрийн захиалгууд
+//   GET   /api/orders?pii=1  + x-admin-key эсвэл x-staff-key → { role, pii:{ id:{customer,phone,address} } }
+//         Хувийн мэдээлэл зөвхөн энд (серверт) хадгалагдана, Firestore-д бичигдэхгүй.
 //   PATCH /api/orders        + x-admin-key { id, status } → явц шинэчилж, Messenger-ээр мэдэгдэнэ
 //                                          { id, cancel:true } → цуцалж, хассан оноог буцаана
 //   POST  /api/orders  (сайтаас; Bearer токентой бол оноо ашиглаж болно)
 //         { id, items:[{name,price,qty,coupang}], phone, address, cargo, usePoints } → { id, subtotalMnt, pointsUsed, totalMnt, points }
 // Оноо: хэрэглэгч "Хүлээлгэн өгсөн" болоход төлсөн дүнгийн POINTS_RATE (1%)-ийг авна.
-import { getOrder, saveOrder, listOrders, lastUserMsg, dbReady } from './_db.js';
+import crypto from 'node:crypto';
+import { cmd, getOrder, saveOrder, listOrders, lastUserMsg, dbReady } from './_db.js';
 import { phoneFromReq, normPhone, spendPoints, addPoints, balance, grantOnce, tooMany, POINTS_RATE } from './_points.js';
 import { sendText } from './_meta.js';
 import { fmt } from './_pricing.js';
@@ -26,7 +30,12 @@ const num = (v) => parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10) || 0;
 const clip = (v, n) => String(v ?? '').slice(0, n);
 const ip = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'x';
 
-const isAdmin = (req) => !!process.env.ADMIN_KEY && req.headers['x-admin-key'] === process.env.ADMIN_KEY;
+const safeEq = (a, b) => {
+  const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || ''));
+  return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+const isAdmin = (req) => !!process.env.ADMIN_KEY && safeEq(req.headers['x-admin-key'], process.env.ADMIN_KEY);
+const isStaff = (req) => !!process.env.STAFF_KEY && safeEq(req.headers['x-staff-key'], process.env.STAFF_KEY);
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -34,6 +43,29 @@ export default async function handler(req, res) {
   const q = req.query || {};
 
   if (req.method === 'GET') {
+    if (q.mine) {
+      const account = await phoneFromReq(req);
+      if (!account) return res.status(401).json({ error: 'Дахин нэвтэрнэ үү' });
+      return res.json({ ids: (await cmd('LRANGE', 'myord:' + account, 0, 199)) || [] });
+    }
+    if (q.pii) {
+      if (Number(await cmd('GET', 'rl:pii:' + ip(req))) >= 20) return res.status(429).json({ error: 'Хэт олон оролдлого. 15 минутын дараа' });
+      const role = isAdmin(req) ? 'admin' : isStaff(req) ? 'staff' : null;
+      if (!role) {
+        // Нууц үг таах оролдлогыг 15 минутад 20-оор хязгаарлана
+        await tooMany('pii:' + ip(req), 1e9, 900);
+        return res.status(401).json({ error: 'Нууц үг буруу' });
+      }
+      const pii = {};
+      // Хуучин (Firestore-оос шилжүүлсэн) захиалгууд
+      const legacy = (await cmd('SMEMBERS', 'pii:ids')) || [];
+      if (legacy.length) {
+        const vals = (await cmd('MGET', ...legacy.map((id) => 'pii:' + id))) || [];
+        legacy.forEach((id, i) => { if (vals[i]) pii[id] = JSON.parse(vals[i]); });
+      }
+      for (const o of await listOrders(500)) pii[o.id] = { customer: o.customer || '', phone: o.phone || '', address: o.address || '' };
+      return res.json({ role, pii });
+    }
     if (q.all) {
       if (!isAdmin(req)) return res.status(401).json({ error: 'unauthorized' });
       return res.json(await listOrders());
@@ -68,7 +100,7 @@ export default async function handler(req, res) {
     }
     const now = Date.now();
     const o = {
-      id, source: 'site', account: account || null,
+      id, source: 'site', account: account || null, customer: clip(b.customer, 60),
       name: items.length === 1 ? items[0].name : `Сагс (${items.length} бараа)`,
       items, phone: clip(normPhone(b.phone) || b.phone, 20), address: clip(b.address, 300), cargo: clip(b.cargo, 40),
       subtotalMnt, pointsUsed, totalMnt: subtotalMnt - pointsUsed,
@@ -81,6 +113,8 @@ export default async function handler(req, res) {
       if (pointsUsed > 0) await addPoints(account, pointsUsed, 'Захиалга бүртгэгдээгүй тул буцаав', id).catch((e) => console.error('refund', e));
       throw err;
     }
+    // Захиалга хадгалагдсан тул энэ жагсаалт бүтэлгүйтсэн ч оноог буцаахгүй
+    if (account) await cmd('LPUSH', 'myord:' + account, id).catch((e) => console.error('myord', e));
     return res.json({ id, subtotalMnt, pointsUsed, totalMnt: o.totalMnt, points: account ? await balance(account) : null });
   }
 
