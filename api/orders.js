@@ -108,12 +108,13 @@ export default async function handler(req, res) {
     };
     try {
       await saveOrder(o);
-      if (account) await cmd('LPUSH', 'myord:' + account, id);
     } catch (err) {
       // Захиалга хадгалагдаагүй бол хассан оноог буцаана
       if (pointsUsed > 0) await addPoints(account, pointsUsed, 'Захиалга бүртгэгдээгүй тул буцаав', id).catch((e) => console.error('refund', e));
       throw err;
     }
+    // Захиалга хадгалагдсан тул энэ жагсаалт бүтэлгүйтсэн ч оноог буцаахгүй
+    if (account) await cmd('LPUSH', 'myord:' + account, id).catch((e) => console.error('myord', e));
     return res.json({ id, subtotalMnt, pointsUsed, totalMnt: o.totalMnt, points: account ? await balance(account) : null });
   }
 
