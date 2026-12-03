@@ -9,6 +9,9 @@ button{padding:10px 14px;border-radius:8px;border:0;background:#111;color:#fff;f
 </style></head><body>
 <h1>АриШоп · Захиалгууд</h1>
 <div class="row"><input id="key" type="password" placeholder="Админ нууц үг"><button id="open">Нээх</button></div>
+<details style="margin:10px 0"><summary>Хуучин захиалгын хувийн мэдээллийг хамгаалах (нэг удаа)</summary>
+<p style="font-size:14px">Сайтын хуучин захиалгуудын нэр, утас, хаягийг нээлттэй Firestore-оос хаалттай сервер рүү шилжүүлнэ. Firestore-ийн дүрмийг солихоос <b>өмнө</b> дарна.</p>
+<button id="migDry">1. Шалгах</button> <button id="mig">2. Шилжүүлэх</button></details>
 <p id="msg"></p><div id="list"></div>
 <script>
 const STEPS=["Захиалга авсан","Төлбөр баталгаажсан","Солонгост худалдаж авсан","Монгол руу илгээсэн","Улаанбаатарт ирсэн","Хүлээлгэн өгсөн"];
@@ -31,6 +34,14 @@ async function load(){
     (o.status!=='Цуцалсан'&&n?'<button data-i="'+i+'">→ '+n+'</button> ':'')+
     (o.status!=='Цуцалсан'&&o.status!==STEPS[STEPS.length-1]?'<button data-c="'+i+'" style="background:#a11">Цуцлах</button>':'')+'</div>'}).join(''):'<p>Захиалга алга.</p>';
 }
+const mig=async dry=>{
+  if(!dry&&!confirm('Хуучин захиалгын хувийн мэдээллийг шилжүүлэх үү?'))return;
+  $('msg').textContent='Түр хүлээнэ үү…';
+  const r=await fetch('/api/migrate-orders'+(dry?'?dry=1':''),{method:'POST',headers:{'x-admin-key':$('key').value}});
+  const j=await r.json().catch(()=>({}));
+  $('msg').textContent=!r.ok?(j.error||'Алдаа '+r.status):dry?('Нийт '+j.total+' захиалга, хувийн мэдээлэлтэй нь '+j.withPii):('Шилжүүлсэн: '+j.moved+(j.failed&&j.failed.length?' · Амжаагүй: '+j.failed.join(', '):' · Бүгд амжилттай'));
+};
+$('migDry').onclick=()=>mig(true);$('mig').onclick=()=>mig(false);
 $('list').onclick=async e=>{
   const c=e.target.dataset&&e.target.dataset.c;
   if(c!==undefined){const o=orders[c];
