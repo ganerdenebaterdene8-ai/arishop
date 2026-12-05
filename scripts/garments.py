@@ -25,7 +25,7 @@ def clothing_names():
     a = html.find('<script type="__bundler/template">') + len('<script type="__bundler/template">')
     tpl = json.loads(html[a:html.find('</script>', a)])
     names = []
-    m = re.search(r"'Хувцас': \[(.*?)\],", tpl, re.S)
+    m = re.search(r"'Хувцас': \[(.*?)\n\s*\],", tpl, re.S)
     if m:
         names += re.findall(r"\['([^']+)',\s*\d+\]", m.group(1))
     for blk in re.findall(r"cat: 'Хувцас', items: \[(.*?)\]\}", tpl, re.S):
