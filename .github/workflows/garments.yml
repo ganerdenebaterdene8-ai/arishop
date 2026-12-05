@@ -1,18 +1,11 @@
 name: Хувцасны зургийг өлгүүрт бэлтгэх
-# Загвар өмсөгч өмссөн зурагнаас зөвхөн хувцсыг нь салгаж (rembg u2net_cloth_seg),
-# сайтын өлгүүрт 360° эргэдэг ил тод PNG болгоно.
+# Загвар өмсөгч өмссөн зурагнаас зөвхөн хувцсыг нь салгаж (rembg u2net_cloth_seg) нэр дэвшүүлэгч PNG гаргана.
+# Чанар нь зургаас хамаарч янз бүр гардаг тул ШУУД САЙТАД ОРОХГҮЙ: үр дүн garments-preview-<run> салбарт
+# preview.jpg (өмнө/дараа) хамт хадгалагдана. Эзэн сайныг нь сонгосны дараа л garments/ руу PR-ээр нэмнэ.
 on:
-  push:
-    branches: [feat/garment-cutouts]  # TODO: merge хийхээс өмнө устгана (зөвхөн туршилтад)
   workflow_dispatch:
-    inputs:
-      preview:
-        description: 'Зөвхөн урьдчилан харах (PR нээхгүй)'
-        type: boolean
-        default: true
 permissions:
   contents: write
-  pull-requests: write
 jobs:
   garments:
     runs-on: ubuntu-latest
@@ -29,26 +22,14 @@ jobs:
       - name: Хувцсыг салгах
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-        run: python3 scripts/garments.py garments ${{ (github.event_name == 'push' || inputs.preview) && '--preview' || '' }}
-      - name: Хадгалах
-        env:
-          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/garments.py candidates --preview
+      - name: Урьдчилан харах салбарт хадгалах
         run: |
           git config user.name "arishop-bot"
           git config user.email "bot@users.noreply.github.com"
-          if [ "${{ github.event_name == 'push' || inputs.preview }}" = "true" ]; then
-            BR="garments-preview-${{ github.run_id }}"
-            git checkout -b "$BR"
-            git add -f garments preview.jpg
-            git commit -q -m "Хувцасны зураг: урьдчилан харах"
-            git push -q origin "$BR"
-            echo "Урьдчилан харах салбар: $BR"
-          else
-            BR="bot/garments-$(date +%Y%m%d-%H%M)"
-            git checkout -b "$BR"
-            git add garments
-            git diff --cached --quiet && { echo "Өөрчлөлт алга"; exit 0; }
-            git commit -q -m "Хувцасны зургийг өлгүүрт бэлтгэв (rembg u2net_cloth_seg)"
-            git push -q origin "$BR"
-            gh pr create --base main --head "$BR" --title "Хувцасны өлгүүрийн зураг шинэчлэв" --body "GitHub Actions (garments.yml)-аар загвар өмсөгч өмссөн зурагнаас хувцсыг салгаж, \`garments/\` хавтсанд PNG болгов. Merge хийхэд сайтын Хувцас хэсгийн өлгүүрт гарна."
-          fi
+          BR="garments-preview-${{ github.run_id }}"
+          git checkout -b "$BR"
+          git add -f candidates preview.jpg
+          git commit -q -m "Хувцасны зураг: нэр дэвшүүлэгчид (эзэн шалгана)"
+          git push -q origin "$BR"
+          echo "Урьдчилан харах салбар: $BR"

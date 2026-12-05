@@ -1,7 +1,8 @@
 """Хувцасны зурагнаас (загвар өмсөгч өмссөн, коллаж байж болно) зөвхөн ХУВЦСЫГ нь
 салгаж, өлгүүрт өлгөх ил тод PNG болгоно. rembg-ийн u2net_cloth_seg загвар ашиглана.
 
-Хэрэглээ: python3 scripts/garments.py <гаралтын хавтас> [--preview]
+Хэрэглээ: python3 scripts/garments.py <гаралтын хавтас> [--preview]  (GitHub Actions: garments.yml)
+  Үр дүнг эзэн шалгаж, сайныг нь л garments/ хавтас ба garments/index.json-д PR-ээр нэмнэ.
   - index.html-ээс "Хувцас" ангиллын барааны нэрсийг уншина
   - Firestore prices/<нэр> -ээс зургийг нь авна (FIREBASE_API_KEY)
   - <хавтас>/<id>.png ба <хавтас>/index.json { нэр: "id.png" } бичнэ
