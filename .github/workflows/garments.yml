@@ -1,0 +1,35 @@
+name: Хувцасны зургийг өлгүүрт бэлтгэх
+# Загвар өмсөгч өмссөн зурагнаас зөвхөн хувцсыг нь салгаж (rembg u2net_cloth_seg) нэр дэвшүүлэгч PNG гаргана.
+# Чанар нь зургаас хамаарч янз бүр гардаг тул ШУУД САЙТАД ОРОХГҮЙ: үр дүн garments-preview-<run> салбарт
+# preview.jpg (өмнө/дараа) хамт хадгалагдана. Эзэн сайныг нь сонгосны дараа л garments/ руу PR-ээр нэмнэ.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  garments:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.u2net
+          key: rembg-u2net-cloth-seg-v1
+      - run: pip install -q "rembg[cpu]" scipy
+      - name: Хувцсыг салгах
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: python3 scripts/garments.py candidates --preview
+      - name: Урьдчилан харах салбарт хадгалах
+        run: |
+          git config user.name "arishop-bot"
+          git config user.email "bot@users.noreply.github.com"
+          BR="garments-preview-${{ github.run_id }}"
+          git checkout -b "$BR"
+          git add -f candidates preview.jpg
+          git commit -q -m "Хувцасны зураг: нэр дэвшүүлэгчид (эзэн шалгана)"
+          git push -q origin "$BR"
+          echo "Урьдчилан харах салбар: $BR"
