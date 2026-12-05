@@ -44,10 +44,32 @@ def kind(name):
     return 'upper'
 
 
+_ALL = None
+
+
+def all_prices():
+    # Баримтын id нь нэр биш байж болно — сайт шиг бүх баримтыг уншиж name талбараар тааруулна
+    global _ALL
+    if _ALL is None:
+        _ALL, token = {}, ''
+        for _ in range(30):
+            u = FS.rstrip('/') + '?pageSize=300&key=' + KEY + ('&pageToken=' + urllib.parse.quote(token) if token else '')
+            with urllib.request.urlopen(u, timeout=30) as r:
+                j = json.load(r)
+            for d in j.get('documents', []):
+                f = d.get('fields', {})
+                nm = (f.get('name') or {}).get('stringValue') or urllib.parse.unquote(d['name'].split('/')[-1])
+                _ALL[nm] = f
+            token = j.get('nextPageToken')
+            if not token:
+                break
+        print('Firestore prices:', len(_ALL))
+    return _ALL
+
+
 def get_image(name):
     try:
-        with urllib.request.urlopen(FS + urllib.parse.quote(name, safe='') + '?key=' + KEY, timeout=20) as r:
-            f = json.load(r).get('fields', {})
+        f = all_prices().get(name) or {}
         url = (f.get('image') or {}).get('stringValue')
         if not url:
             return None
