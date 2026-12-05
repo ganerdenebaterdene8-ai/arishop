@@ -25,7 +25,7 @@ const C = {
 };
 
 export type DailyProps = {
-  image: string; name: string; price: number; hook: string; category: string; delivery: string; site: string;
+  image: string; name: string; price: number; priceText?: string | null; hook: string; category: string; delivery: string; site: string;
 };
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -125,7 +125,7 @@ const Product: React.FC<DailyProps> = (p) => {
       {/* үнэ */}
       <div style={{ position: 'absolute', top: 1370, left: 0, right: 0, display: 'flex', justifyContent: 'center' }}>
         <div style={{ fontFamily: display, fontWeight: 900, fontSize: 150, color: C.orange, textShadow: `0 0 50px ${C.orange2}aa`, transform: `scale(${1 + 0.12 * (priceScale > 0 ? 1 - priceScale : 0)})`, opacity: priceT > 0 ? 1 : 0 }}>
-          {fmt(p.price * priceT)}₮
+          {p.priceText ? <span style={{ fontSize: 90 }}>{p.priceText}</span> : <>{fmt(p.price * priceT)}₮</>}
         </div>
       </div>
       {/* хүргэлт */}

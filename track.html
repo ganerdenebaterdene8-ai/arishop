@@ -58,6 +58,7 @@ async function look(q){
   let o;
   try{const r=await fetch('/api/orders?id='+encodeURIComponent(q));if(!r.ok)throw 0;o=await r.json()}
   catch(e){out.innerHTML='<p class="err">Захиалга олдсонгүй. Дугаараа шалгаад дахин оролдоно уу.</p>';return}
+  if(o.status==='Цуцалсан'){out.innerHTML='<p class="err">'+esc(o.id)+': захиалга цуцлагдсан. Асуух зүйл байвал пэйжээр бичээрэй.</p>';return}
   const cur=Math.max(0,STEPS.indexOf(o.status)),hist=o.history||[];
   const at=s=>(hist.find(x=>x.status===s)||{}).at;
   const start=at(STEPS[0]);

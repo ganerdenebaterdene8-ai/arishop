@@ -5,7 +5,7 @@ const TOKEN = () => process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_R
 
 export const dbReady = () => !!(URL() && TOKEN());
 
-async function cmd(...args) {
+export async function cmd(...args) {
   const r = await fetch(URL(), {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + TOKEN() },
@@ -48,10 +48,6 @@ export async function getOrder(id) {
 
 export async function listOrders(limit = 100) {
   const ids = (await cmd('ZREVRANGE', 'orders', 0, limit - 1)) || [];
-  const out = [];
-  for (const id of ids) {
-    const o = await getOrder(id);
-    if (o) out.push(o);
-  }
-  return out;
+  const all = await Promise.all(ids.map((id) => getOrder(id)));
+  return all.filter(Boolean);
 }
