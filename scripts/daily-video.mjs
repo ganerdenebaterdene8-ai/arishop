@@ -178,12 +178,18 @@ async function main() {
   const CATALOG = await loadCatalog();
   fs.mkdirSync(OUT, { recursive: true });
   const day = Math.floor(Date.now() / 86400000);
-  // Зурагтай пост (api/fb-post.js) day-ээс эхэлдэг — видео өөр бараа гаргахын тулд каталогийн хагасаар зөрүүлнэ
-  const offset = Math.floor(CATALOG.length / 2);
-  for (let attempt = 0; attempt < CATALOG.length; attempt++) {
-    const name = CATALOG[(day + offset + attempt) % CATALOG.length][0];
-    const p = await getPrice(name);
-    if (!p || !p.image || !p.mnt) continue;
+  // Зураг, үнэтэй бараануудаас өдөр бүр ээлжлэн сонгоно (ижил бараа давтагдахгүй).
+  const ready = [];
+  for (let i = 0; i < CATALOG.length; i += 10) {
+    const batch = CATALOG.slice(i, i + 10);
+    const prices = await Promise.all(batch.map((it) => getPrice(it[0]).catch(() => null)));
+    batch.forEach((it, j) => { const p = prices[j]; if (p && p.image && p.mnt) ready.push([it[0], p]); });
+  }
+  console.log('Зураг, үнэтэй бараа:', ready.length + '/' + CATALOG.length);
+  // Зурагтай пост (api/fb-post.js) ready[day]-г авдаг — видео өөр бараа байхаар хагасаар зөрүүлнэ
+  const offset = Math.floor(ready.length / 2);
+  for (let attempt = 0; attempt < ready.length; attempt++) {
+    const [name, p] = ready[(day + offset + attempt) % ready.length];
     const img = await fetch(p.image);
     if (!img.ok) continue;
     const imagePath = path.join(OUT, 'product');
