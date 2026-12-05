@@ -2,6 +2,8 @@ name: Хувцасны зургийг өлгүүрт бэлтгэх
 # Загвар өмсөгч өмссөн зурагнаас зөвхөн хувцсыг нь салгаж (rembg u2net_cloth_seg),
 # сайтын өлгүүрт 360° эргэдэг ил тод PNG болгоно.
 on:
+  push:
+    branches: [feat/garment-cutouts]  # TODO: merge хийхээс өмнө устгана (зөвхөн туршилтад)
   workflow_dispatch:
     inputs:
       preview:
@@ -27,14 +29,14 @@ jobs:
       - name: Хувцсыг салгах
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-        run: python3 scripts/garments.py garments ${{ inputs.preview && '--preview' || '' }}
+        run: python3 scripts/garments.py garments ${{ (github.event_name == 'push' || inputs.preview) && '--preview' || '' }}
       - name: Хадгалах
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "arishop-bot"
           git config user.email "bot@users.noreply.github.com"
-          if [ "${{ inputs.preview }}" = "true" ]; then
+          if [ "${{ github.event_name == 'push' || inputs.preview }}" = "true" ]; then
             BR="garments-preview-${{ github.run_id }}"
             git checkout -b "$BR"
             git add -f garments preview.jpg
