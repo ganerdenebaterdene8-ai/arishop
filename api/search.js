@@ -3,6 +3,7 @@
 // Монгол үгийг жижиг толь бичгээр солонгос руу хөрвүүлнэ. Үнийг сайтын бусад хэсэгтэй ЯГ ижил томьёогоор ₮ болгоно (_pricing.js).
 import crypto from 'crypto';
 import { krwToMnt } from './_pricing.js';
+import { priceFromLink } from './_linkprice.js';
 
 const MARGIN = Number(process.env.MARGIN || 0.15);
 const SHIP_MNT = Number(process.env.SHIP_MNT || 0);
@@ -95,8 +96,53 @@ async function coupang(query) {
   }));
 }
 
+// Брэндийн албан ёсны дэлгүүр + түгээмэл дэлгүүрүүд: холбоосоор захиалах (хост бүрийг нэрээр нь зөвшөөрнө — SSRF хамгаалалт)
+const LINK_SHOPS = [
+  [/(^|\.)nike\.com$/, 'Nike'],
+  [/(^|\.)adidas\.co\.kr$/, 'Adidas'],
+  [/(^|\.)newbalance\.co\.kr$/, 'New Balance'],
+  [/(^|\.)musinsa\.com$/, 'Musinsa'],
+  [/(^|\.)29cm\.co\.kr$/, '29CM'],
+  [/(^|\.)oliveyoung\.co\.kr$/, 'Olive Young'],
+  [/(^|\.)gmarket\.co\.kr$/, 'Gmarket'],
+  [/(^|\.)11st\.co\.kr$/, '11st'],
+  [/(^|\.)coupang\.com$/, 'Coupang'],
+  [/(^|\.)naver\.com$/, 'Naver'],
+  // Апп-ын "Хуваалцах"-аас гардаг богино холбоосууд (redirect бүрийг тухайн дэлгүүрийн хост эсэхийг шалгана)
+  [/^naver\.me$/, 'Naver'],
+  [/^coupa\.ng$/, 'Coupang'],
+  [/^musinsa\.onelink\.me$/, 'Musinsa'],
+];
+export const shopOf = (host) => { const h = String(host || '').toLowerCase(); const f = LINK_SHOPS.find(([re]) => re.test(h)); return f ? f[1] : ''; };
+
+async function linkMode(raw, res) {
+  let u;
+  try { u = new URL(raw); } catch (e) { return res.json({ query: raw, mode: 'link', count: 0, items: [], links: [], hint: 'Холбоос буруу байна. Барааны хуудасны хаягийг бүтнээр нь хуулж оруулна уу.' }); }
+  const mall = u.protocol === 'https:' ? shopOf(u.hostname) : '';
+  // Nike нь олон улсын домэйн — зөвхөн Солонгосын (/kr/) хуудсыг вон гэж үзнэ
+  const krPage = mall !== 'Nike' || /^\/kr(\/|$)/i.test(u.pathname);
+  const PAGE = process.env.FB_PAGE_ID || '100068325606493';
+  const ask = (txt) => [{ label: '💬 Messenger-ээр энэ холбоосоор захиалах', url: 'https://m.me/' + PAGE + '?text=' + encodeURIComponent(txt), primary: true }];
+  if (!mall || !krPage) {
+    return res.json({ query: raw, mode: 'link', count: 0, items: [], links: ask('Сайн байна уу! Энэ барааг захиалмаар байна: ' + u.href), hint: 'Энэ дэлгүүрийн үнийг автоматаар уншдаггүй. Messenger-ээр холбоосоо илгээвэл бид үнийг нь хэлж өгнө.' });
+  }
+  const got = await priceFromLink(u.href, 6000, (h) => shopOf(h) === mall, true);
+  const links = ask('Сайн байна уу! ' + mall + '-ээс энэ барааг захиалмаар байна (хэмжээ/өнгө: ...): ' + u.href);
+  if (!got || !got.image) {
+    return res.json({ query: raw, mode: 'link', mall, count: 0, items: [], links, hint: mall + '-ийн үнийг автоматаар уншиж чадсангүй (дэлгүүр гаднаас уншихыг хаадаг). Messenger-ээр холбоос, хэмжээ, өнгөө илгээгээрэй — үнийг нь баталгаажуулж хэлнэ.' });
+  }
+  const rate = await krwToMnt();
+  const item = { title: got.title || (mall + ' бараа'), krw: got.krw, image: got.image, link: u.href, mall, mnt: Math.round((got.krw * rate * (1 + MARGIN) + SHIP_MNT) / 1000) * 1000 };
+  res.setHeader('Cache-Control', 's-maxage=1800, stale-while-revalidate=3600');
+  return res.json({ query: raw, mode: 'link', mall, count: 1, items: [item], links, hint: mall + '-ийн албан ёсны хуудсаас уншсан үнэ. Хэмжээ, өнгөө захиалахдаа бичээрэй; хямдрал дууссан бол үнэ өөрчлөгдөж болно.' });
+}
+
 export default async function handler(req, res) {
-  const raw = String((req.query && req.query.q) || '').trim().slice(0, 80);
+  const full = String((req.query && req.query.q) || '').trim();
+  // Апп-аас хуваалцахад "[쿠팡] барааны нэр https://..." гэх мэт текст ирдэг — холбоосыг хаана ч байсан олно
+  const um = full.match(/https?:\/\/[^\s"'<>]+/i);
+  if (um) return linkMode(um[0].replace(/[),.。」』]+$/, '').slice(0, 600), res);
+  const raw = full.slice(0, 80);
   if (!raw) return res.status(400).json({ error: 'Хайх үгээ бичнэ үү' });
   const tr = toKorean(raw);
   // Орчуулагдаагүй кирилл үг хайлтад юу ч олдуулахгүй тул хасна
