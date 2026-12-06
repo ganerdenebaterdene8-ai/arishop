@@ -61,13 +61,18 @@ export default async function handler(req, res) {
     }
   }
 
-  // 2) Үгүй бол: жилийн хэддэх өдрөөр каталогийг тойрно (давхардахгүй)
+  // 2) Үгүй бол: зураг, үнэтэй бараануудаас өдөр бүр ЭЭЛЖЛЭН сонгоно.
+  // (Өмнө нь "өнөөдрийн байрлалаас эхний зурагтай бараа" гэж сонгодог байсан тул
+  //  зураггүй бараа олон үед хэдэн өдөр дараалан ижил бараа гардаг байв.)
   const day = Math.floor(Date.now() / 86400000);
-  for (let attempt = 0; attempt < CATALOG.length; attempt++) {
-    const item = CATALOG[(day + attempt) % CATALOG.length];
-    const name = item[0];
-    const p = await getPrice(name);
-    if (!p || !p.image || !p.mnt) continue; // зураг/үнэгүй бол дараагийнхыг үзнэ
+  const ready = [];
+  for (let i = 0; i < CATALOG.length; i += 10) {
+    const batch = CATALOG.slice(i, i + 10);
+    const prices = await Promise.all(batch.map((it) => getPrice(it[0]).catch(() => null)));
+    batch.forEach((it, j) => { const p = prices[j]; if (p && p.image && p.mnt) ready.push([it[0], p]); });
+  }
+  if (ready.length) {
+    const [name, p] = ready[day % ready.length];
     const hook = HOOKS[day % HOOKS.length];
     const caption =
       hook + '\n\n' +
