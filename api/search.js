@@ -108,6 +108,10 @@ const LINK_SHOPS = [
   [/(^|\.)11st\.co\.kr$/, '11st'],
   [/(^|\.)coupang\.com$/, 'Coupang'],
   [/(^|\.)naver\.com$/, 'Naver'],
+  // Апп-ын "Хуваалцах"-аас гардаг богино холбоосууд (redirect бүрийг тухайн дэлгүүрийн хост эсэхийг шалгана)
+  [/^naver\.me$/, 'Naver'],
+  [/^coupa\.ng$/, 'Coupang'],
+  [/^musinsa\.onelink\.me$/, 'Musinsa'],
 ];
 export const shopOf = (host) => { const h = String(host || '').toLowerCase(); const f = LINK_SHOPS.find(([re]) => re.test(h)); return f ? f[1] : ''; };
 
@@ -135,7 +139,9 @@ async function linkMode(raw, res) {
 
 export default async function handler(req, res) {
   const full = String((req.query && req.query.q) || '').trim();
-  if (/^https?:\/\//i.test(full)) return linkMode(full.slice(0, 600), res);
+  // Апп-аас хуваалцахад "[쿠팡] барааны нэр https://..." гэх мэт текст ирдэг — холбоосыг хаана ч байсан олно
+  const um = full.match(/https?:\/\/[^\s"'<>]+/i);
+  if (um) return linkMode(um[0].replace(/[),.。」』]+$/, '').slice(0, 600), res);
   const raw = full.slice(0, 80);
   if (!raw) return res.status(400).json({ error: 'Хайх үгээ бичнэ үү' });
   const tr = toKorean(raw);
