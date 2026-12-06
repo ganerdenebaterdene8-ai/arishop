@@ -115,12 +115,14 @@ async function linkMode(raw, res) {
   let u;
   try { u = new URL(raw); } catch (e) { return res.json({ query: raw, mode: 'link', count: 0, items: [], links: [], hint: 'Холбоос буруу байна. Барааны хуудасны хаягийг бүтнээр нь хуулж оруулна уу.' }); }
   const mall = u.protocol === 'https:' ? shopOf(u.hostname) : '';
+  // Nike нь олон улсын домэйн — зөвхөн Солонгосын (/kr/) хуудсыг вон гэж үзнэ
+  const krPage = mall !== 'Nike' || /^\/kr(\/|$)/i.test(u.pathname);
   const PAGE = process.env.FB_PAGE_ID || '100068325606493';
   const ask = (txt) => [{ label: '💬 Messenger-ээр энэ холбоосоор захиалах', url: 'https://m.me/' + PAGE + '?text=' + encodeURIComponent(txt), primary: true }];
-  if (!mall) {
+  if (!mall || !krPage) {
     return res.json({ query: raw, mode: 'link', count: 0, items: [], links: ask('Сайн байна уу! Энэ барааг захиалмаар байна: ' + u.href), hint: 'Энэ дэлгүүрийн үнийг автоматаар уншдаггүй. Messenger-ээр холбоосоо илгээвэл бид үнийг нь хэлж өгнө.' });
   }
-  const got = await priceFromLink(u.href, 6000, (h) => shopOf(h) === mall);
+  const got = await priceFromLink(u.href, 6000, (h) => shopOf(h) === mall, true);
   const links = ask('Сайн байна уу! ' + mall + '-ээс энэ барааг захиалмаар байна (хэмжээ/өнгө: ...): ' + u.href);
   if (!got || !got.image) {
     return res.json({ query: raw, mode: 'link', mall, count: 0, items: [], links, hint: mall + '-ийн үнийг автоматаар уншиж чадсангүй (дэлгүүр гаднаас уншихыг хаадаг). Messenger-ээр холбоос, хэмжээ, өнгөө илгээгээрэй — үнийг нь баталгаажуулж хэлнэ.' });

@@ -44,24 +44,42 @@ export function imageFromHtml(html) {
   return /^https:\/\//.test(u) ? u : '';
 }
 
-// allowHost(hostname) өгвөл зөвхөн тэр хостууд руу (redirect-ийн дараах эцсийн хаягийг ч) хандана — SSRF-ээс хамгаална.
-export async function priceFromLink(url, timeoutMs = 6000, allowHost = null) {
+// Хуудсанд валют заасан бол (JSON-LD priceCurrency, og/product:price:currency) KRW биш үед үнийг хүлээн авахгүй
+export function nonKrwCurrency(html) {
+  const cur = [...html.matchAll(/"priceCurrency"\s*:\s*"([A-Za-z]{3})"/g)].map(m => m[1])
+    .concat([...html.matchAll(/<meta[^>]+(?:property|name)=["'](?:og|product):price:currency["'][^>]*content=["']([A-Za-z]{3})["']/gi)].map(m => m[1]));
+  return cur.some(c => c.toUpperCase() !== 'KRW');
+}
+
+// allowHost(hostname) өгвөл зөвхөн тэр хостууд руу хандана: redirect-ийг гараар дагаж, очих хаяг бүрийг
+// ХАНДАХААС ӨМНӨ шалгана (SSRF). requireKrw үед KRW биш валюттай хуудсыг хүлээн авахгүй.
+export async function priceFromLink(url, timeoutMs = 6000, allowHost = null, requireKrw = false) {
   if (!/^https?:\/\//i.test(url)) return null;
-  if (allowHost) { try { if (!allowHost(new URL(url).hostname)) return null; } catch (e) { return null; } }
+  const okHost = (u) => { try { const x = new URL(u); return (!allowHost || (x.protocol === 'https:' && allowHost(x.hostname))); } catch (e) { return false; } };
+  if (!okHost(url)) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const r = await fetch(url, {
-      redirect: 'follow',
-      signal: ctrl.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
-        'Accept-Language': 'ko-KR,ko;q=0.9',
-      },
-    });
-    if (!r.ok) return null;
-    if (allowHost) { try { if (!allowHost(new URL(r.url || url).hostname)) return null; } catch (e) { return null; } }
+    let cur = url, r = null;
+    for (let hop = 0; hop < 5; hop++) {
+      r = await fetch(cur, {
+        redirect: allowHost ? 'manual' : 'follow',
+        signal: ctrl.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+          'Accept-Language': 'ko-KR,ko;q=0.9',
+        },
+      });
+      if (!allowHost || r.status < 300 || r.status >= 400) break;
+      const loc = r.headers && r.headers.get && r.headers.get('location');
+      if (!loc) return null;
+      const next = new URL(loc, cur).href;
+      if (!okHost(next)) return null;
+      cur = next; r = null;
+    }
+    if (!r || !r.ok) return null;
     const html = (await r.text()).slice(0, 2000000);
+    if (requireKrw && nonKrwCurrency(html)) return null;
     const krw = priceFromHtml(html);
     return krw ? { krw, title: titleFromHtml(html), image: imageFromHtml(html) } : null;
   } catch (e) {
