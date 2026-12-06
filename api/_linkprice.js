@@ -36,8 +36,18 @@ export function titleFromHtml(html) {
   return m ? m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim().slice(0, 80) : '';
 }
 
-export async function priceFromLink(url, timeoutMs = 6000) {
+export function imageFromHtml(html) {
+  const m = html.match(/<meta[^>]+property=["']og:image(?::secure_url)?["'][^>]*content=["']([^"']{8,500})["']/i)
+    || html.match(/<meta[^>]+content=["']([^"']{8,500})["'][^>]*property=["']og:image["']/i);
+  if (!m) return '';
+  const u = m[1].replace(/&amp;/g, '&').replace(/^\/\//, 'https://').replace(/^http:/, 'https:');
+  return /^https:\/\//.test(u) ? u : '';
+}
+
+// allowHost(hostname) өгвөл зөвхөн тэр хостууд руу (redirect-ийн дараах эцсийн хаягийг ч) хандана — SSRF-ээс хамгаална.
+export async function priceFromLink(url, timeoutMs = 6000, allowHost = null) {
   if (!/^https?:\/\//i.test(url)) return null;
+  if (allowHost) { try { if (!allowHost(new URL(url).hostname)) return null; } catch (e) { return null; } }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -50,9 +60,10 @@ export async function priceFromLink(url, timeoutMs = 6000) {
       },
     });
     if (!r.ok) return null;
+    if (allowHost) { try { if (!allowHost(new URL(r.url || url).hostname)) return null; } catch (e) { return null; } }
     const html = (await r.text()).slice(0, 2000000);
     const krw = priceFromHtml(html);
-    return krw ? { krw, title: titleFromHtml(html) } : null;
+    return krw ? { krw, title: titleFromHtml(html), image: imageFromHtml(html) } : null;
   } catch (e) {
     return null;
   } finally {
