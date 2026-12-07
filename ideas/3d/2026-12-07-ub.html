@@ -73,10 +73,10 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ───────────── Зургийн камер (зургаас тооцсон) ─────────────
 // Зургийн логик хэмжээ 518×386. Дэлгэцийн 6 булан (пиксел):
 const IW = 518, IH = 386;
-const PT = { TL: [200, 237], TC: [248, 220], TR: [319, 230], BL: [197.5, 304.5], BC: [248, 293.5], BR: [319.5, 306] };
+const PT = { TL: [200, 236.7], TC: [248.3, 220.3], TR: [319.2, 232], BL: [197.5, 304.4], BC: [248.3, 294.5], BR: [319.5, 305.5] };
 // Томруулж хэмжиж, зурган дээр давхарлаж шалгасан. Маск нь эдгээр 6 цэгээр яг 2D-д зурагдана (хүрээ 100% таарна).
 // 3D гүнд: нүүрнүүд 90°, f=1000 гэж үзээд horizon ба алга болох цэгийг least squares-ээр тааруулсан (алдаа ≤3px — зөвхөн дотоод гүнд нөлөөлнө).
-const CX = 259, CY = 463, VL = -471.4, VR = 1628, F = Math.sqrt(-(VL - CX) * (VR - CX)); // ≈1000
+const CX = 259, CY = 460.6, VL = -508.3, VR = 1563.6, F = Math.sqrt(-(VL - CX) * (VR - CX)); // ≈1000
 
 const ray = (x, y) => new THREE.Vector3((x - CX) / F, (CY - y) / F, -1);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -120,6 +120,14 @@ const maskScene = new THREE.Scene(), offScene = new THREE.Scene();
 maskScene.add(new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp })));
 const offM = new THREE.MeshBasicMaterial({ color: '#05060a', transparent: true, opacity: 0, depthTest: false });
 offScene.add(new THREE.Mesh(new THREE.ShapeGeometry(shape), offM));
+// Жинхэнэ дэлгэцийн хар хүрээ (2D, ~1.3px) — ирмэгийг тодотгоно
+{
+  const ks = ['TL', 'TC', 'TR', 'BR', 'BC', 'BL'];
+  const cx = ks.reduce((a, k) => a + PT[k][0], 0) / 6, cy = ks.reduce((a, k) => a + PT[k][1], 0) / 6;
+  const ring = new THREE.Shape(ks.map(k => new THREE.Vector2(PT[k][0], -PT[k][1])));
+  ring.holes.push(new THREE.Path(ks.map(k => { const dx = PT[k][0] - cx, dy = PT[k][1] - cy, l = Math.hypot(dx, dy); return new THREE.Vector2(PT[k][0] - dx / l * 1.3, -(PT[k][1] - dy / l * 1.3)); }).reverse()));
+  offScene.add(new THREE.Mesh(new THREE.ShapeGeometry(ring), new THREE.MeshBasicMaterial({ color: '#0b0d12', transparent: true, opacity: 0.85, depthTest: false })));
+}
 renderer.autoClear = false;
 const inside = new THREE.Group(); scene.add(inside);
 
@@ -137,13 +145,14 @@ const rR = wR * M, rL = wL * M, y0 = -Hs * 0.05, y1 = Hs * 1.05, z0 = -0.08; // 
 inside.add(quad(P(z0 * wR, y0, rL), P(rR, y0, rL), P(rR, y1, rL), P(z0 * wR, y1, rL), wallM));   // баруун дэлгэцийн ард
 inside.add(quad(P(rR, y0, z0 * wL), P(rR, y0, rL), P(rR, y1, rL), P(rR, y1, z0 * wL), wallM));   // зүүн дэлгэцийн ард
 inside.add(quad(P(0, 0, 0), P(rR, 0, 0), P(rR, 0, rL), P(0, 0, rL), floorM));
-inside.add(quad(P(z0 * wR, Hs, z0 * wL), P(rR, Hs, z0 * wL), P(rR, Hs, rL), P(z0 * wR, Hs, rL), ceilM));
+// Тааз нь ханатай ижил — дэлгэцийн дээд хэсэгт «хоёр дахь ирмэг» харагдуулахгүй
+inside.add(quad(P(z0 * wR, Hs, z0 * wL), P(rR, Hs, z0 * wL), P(rR, Hs, rL), P(z0 * wR, Hs, rL), wallM));
 const edgeM = new THREE.MeshBasicMaterial({ color: '#ffd9a8' });
 function bar(a, b, r) { const v = new THREE.Vector3().subVectors(b, a); const m = new THREE.Mesh(new THREE.BoxGeometry(r, v.length(), r), edgeM); m.position.copy(a).addScaledVector(v, .5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); inside.add(m); }
 const e = Hs * 0.022;
 // Зөвхөн арын ирмэгүүд — урд хүрээ нь жинхэнэ дэлгэцийн ирмэг өөрөө
 bar(P(rR, y0, rL), P(rR, y1, rL), e);
-[0, Hs].forEach(y => { bar(P(rR, y, z0 * wL), P(rR, y, rL), e); bar(P(z0 * wR, y, rL), P(rR, y, rL), e); });
+bar(P(rR, 0, z0 * wL), P(rR, 0, rL), e); bar(P(z0 * wR, 0, rL), P(rR, 0, rL), e);
 
 inside.add(new THREE.HemisphereLight('#ffe8d6', '#2a0c14', 1.0));
 const key = new THREE.SpotLight('#fff0dd', 6 * Hs * Hs, Hs * 6, 0.8, 0.5, 2);
