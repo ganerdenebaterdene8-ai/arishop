@@ -4,6 +4,7 @@
 import crypto from 'crypto';
 import { krwToMnt } from './_pricing.js';
 import { priceFromLink, musinsaGoods } from './_linkprice.js';
+import CATALOG from './_catalog.js';
 
 const MARGIN = Number(process.env.MARGIN || 0.15);
 const SHIP_MNT = Number(process.env.SHIP_MNT || 0);
@@ -137,6 +138,24 @@ async function linkMode(raw, res) {
   return res.json({ query: raw, mode: 'link', mall, count: 1, items: [item], links, hint: mall + '-ийн албан ёсны хуудсаас уншсан үнэ. Хэмжээ, өнгөө захиалахдаа бичээрэй; хямдрал дууссан бол үнэ өөрчлөгдөж болно.' });
 }
 
+// Солонгос хайлт хоосон үед: манай каталогоос монгол нэр + СОЛОНГОС хайлтын үг + брэндээр төстэй барааг олно.
+// (Сайт зөвхөн монгол нэрээр тааруулдаг байсан тул «보습 크림» гэх мэт солонгос хайлтад юу ч гардаггүй байсан)
+export function localMatches(...texts) {
+  const words = [...new Set(texts.join(' ').toLowerCase().replace(/[.,!?()\[\]"']/g, ' ').split(/\s+/)
+    .filter((w) => (/[\uac00-\ud7a3]/.test(w) ? w.length >= 2 : w.length >= 3))
+    .map((w) => (/[а-яөүё]/.test(w) ? w.slice(0, 5) : w)))];
+  if (!words.length) return [];
+  return CATALOG
+    .map(([mn, ko, brand], i) => {
+      const hay = (mn + ' ' + ko + ' ' + brand).toLowerCase();
+      return { mn, i, score: words.filter((w) => hay.includes(w)).length };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, 8)
+    .map((x) => x.mn);
+}
+
 export default async function handler(req, res) {
   const full = String((req.query && req.query.q) || '').trim();
   // Апп-аас хуваалцахад "[쿠팡] барааны нэр https://..." гэх мэт текст ирдэг — холбоосыг хаана ч байсан олно
@@ -148,7 +167,7 @@ export default async function handler(req, res) {
   // Орчуулагдаагүй кирилл үг хайлтад юу ч олдуулахгүй тул хасна
   const query = tr.query.replace(/[а-яөүё]+/gi, ' ').replace(/\s+/g, ' ').trim();
   if (!query) {
-    return res.json({ query: raw, searched: '', count: 0, items: [], links: shopLinks(raw, raw), hint: 'Солонгос эсвэл англиар бичвэл илүү сайн олдоно (жишээ: 패딩, Nike, sunscreen).' });
+    return res.json({ query: raw, searched: '', local: localMatches(raw), count: 0, items: [], links: shopLinks(raw, raw), hint: 'Солонгос эсвэл англиар бичвэл илүү сайн олдоно (жишээ: 패딩, Nike, sunscreen).' });
   }
   const errors = [];
   let items = [], source = '';
@@ -166,5 +185,5 @@ export default async function handler(req, res) {
     hint = 'Шууд хайлт одоохондоо ажиллахгүй байна. Messenger-ээр хүсэлтээ илгээгээрэй — бид Солонгосоос хайж, үнийг нь хэлж өгнө. Эсвэл Olive Young, Musinsa-аас өөрөө олоод холбоосыг нь илгээж болно.';
   }
   res.setHeader('Cache-Control', items.length ? 's-maxage=3600, stale-while-revalidate=86400' : 'no-store');
-  res.json({ query: raw, searched: query, source, count: items.length, items, links, hint, errors });
+  res.json({ query: raw, searched: query, source, count: items.length, items, local: items.length ? [] : localMatches(raw, query), links, hint, errors });
 }
