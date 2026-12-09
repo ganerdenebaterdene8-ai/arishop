@@ -1,6 +1,7 @@
 {
   "functions": {
-    "api/search.js": { "regions": ["icn1"] }
+    "api/search.js": { "regions": ["icn1"] },
+    "api/webhook.js": { "maxDuration": 90 }
   },
   "crons": [
     { "path": "/api/sync-prices", "schedule": "0 1 * * *" },
