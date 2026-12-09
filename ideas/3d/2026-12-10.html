@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D санаа · Шавар stop-motion Reels · АриШоп</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Manrope:wght@500;700&display=swap&subset=cyrillic" rel="stylesheet">
+<style>
+  :root { --red:#D32F3C; --ink:#2b2119; --mute:rgba(43,33,25,.68); --bg:#f1e4d2; --paper:#f7eee2; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: Manrope, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #stage { position: fixed; left: 0; top: 0; width: 100vw; height: 62vh; height: 62svh; z-index: 1; }
+  #stage canvas { width: 100%; height: 100%; display: block; touch-action: pan-y; }
+  .tag { position: fixed; top: 12px; left: 16px; z-index: 5; font-size: 11px; letter-spacing: .08em; color: var(--mute); }
+  .tag b { color: var(--ink); letter-spacing: 0; font: 800 14px Unbounded, system-ui, sans-serif; margin-right: 6px; }
+  .bar { position: fixed; left: 0; top: 0; height: 3px; background: var(--red); z-index: 6; width: 0; }
+  .tools { position: fixed; right: 12px; top: 10px; z-index: 6; display: flex; gap: 6px; }
+  .tools button { font: 700 11px Manrope, system-ui, sans-serif; border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+  .tools button.on { background: var(--ink); color: var(--paper); }
+  .panel { position: fixed; left: 0; right: 0; bottom: 0; height: 38vh; height: 38svh; z-index: 3; background: var(--paper); border-top: 2px dashed rgba(43,33,25,.18); padding: 16px 20px 18px; overflow: hidden; }
+  .card { position: absolute; left: 20px; right: 20px; top: 16px; visibility: hidden; }
+  .card.on { visibility: visible; }
+  .num { font: 800 11px Unbounded, system-ui, sans-serif; color: var(--red); letter-spacing: .12em; }
+  h2 { margin: 6px 0 8px; font: 800 clamp(21px, 6.2vw, 40px)/1.08 Unbounded, system-ui, sans-serif; letter-spacing: -.02em; }
+  h2 .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .08em; }
+  h2 .w > span { display: inline-block; }
+  p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--mute); }
+  .cta { pointer-events: auto; display: inline-block; margin-top: 12px; padding: 12px 20px; border-radius: 999px; background: var(--red); color: #fff; font-weight: 800; text-decoration: none; font-size: 14px; }
+  .dots { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 6px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(43,33,25,.2); }
+  .dots i.on { background: var(--red); }
+  main section { height: 100vh; }
+  /* 9:16 Reels хүрээ (5-р бүлэг) */
+  .reelframe { position: fixed; z-index: 2; left: 50%; top: 33vh; top: 33svh; height: 50vh; height: 50svh; aspect-ratio: 9/16; transform: translate(-50%,-50%); border: 2px solid rgba(43,33,25,.85); border-radius: 14px; opacity: 0; pointer-events: none; }
+  .reelframe .ph { position: absolute; left: 6px; right: 6px; bottom: 6px; border: 1.5px dashed rgba(43,33,25,.6); border-radius: 8px; padding: 6px 7px; font-size: 10px; line-height: 1.3; background: rgba(247,238,226,.85); }
+  .reelframe .rt { position: absolute; top: 8px; left: 8px; font: 800 10px Unbounded, system-ui, sans-serif; background: var(--red); color: #fff; padding: 3px 7px; border-radius: 999px; }
+  /* Reels горим — бүтэн дэлгэц автоматаар тоглоно */
+  body.reels #stage { height: 100vh; height: 100svh; }
+  body.reels .panel, body.reels .reelframe, body.reels .tag, body.reels .note { display: none; }
+  .cap { position: fixed; z-index: 4; left: 18px; right: 18px; top: 52px; display: none; font: 800 clamp(22px, 7vw, 42px)/1.1 Unbounded, system-ui, sans-serif; color: var(--ink); text-shadow: 0 2px 0 var(--paper), 0 0 18px rgba(247,238,226,.9); }
+  body.reels .cap { display: block; }
+  .cap small { display: block; margin-top: 6px; font: 700 13px Manrope, system-ui, sans-serif; color: var(--mute); text-shadow: none; }
+  .note { position: fixed; left: 16px; right: 16px; top: calc(62svh - 22px); text-align: center; z-index: 5; font-size: 10px; color: rgba(43,33,25,.45); }
+  @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+    #stage { height: 100vh; }
+    .panel { top: 0; right: auto; width: 400px; height: 100vh; border-top: 0; border-right: 2px dashed rgba(43,33,25,.18); background: rgba(247,238,226,.94); }
+    .card { top: 50%; transform: translateY(-50%); left: 36px; right: 30px; }
+    h2 { font-size: 34px; }
+    .reelframe { left: calc(50% + 200px); top: 50vh; height: 80vh; }
+    .note { top: auto; bottom: 12px; left: 420px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div class="bar" id="bar"></div>
+<div class="tag"><b>АриШоп</b>3D САНАА · 2026-12-10</div>
+<div class="note">Шавар хэлбэр — кодоор · бараа — сайтын жинхэнэ зураг</div>
+<div class="tools">
+  <button id="fpsBtn" class="on" title="Stop-motion (12 кадр/с) ба жигд (60 кадр/с) хооронд солих">12 кадр</button>
+  <button id="reelBtn" title="9:16 Reels шиг автоматаар тоглуулах">▶ Reels</button>
+</div>
+<div class="reelframe" id="reelframe"><span class="rt">Reels 9:16</span><div class="ph">Энд таны бичлэг орно: жинхэнэ хайрцгийг гараар боож буй 2–3 сек ойрын кадр (төгсгөлд нь).</div></div>
+<div class="cap" id="cap"></div>
+
+<div class="panel">
+  <div class="card" data-i="0"><div class="num">01 · СӨҮЛ</div><h2>Гараар боосон мэт</h2><p>Сөүлийн жижиг дэлгүүрийн өмнө АриШоп-ын хайрцаг улаан туузаар боогдоно. Бүх зүйл шавар шиг — хурууны хээтэй, бага зэрэг «чичирдэг».</p></div>
+  <div class="card" data-i="1"><div class="num">02 · НИСЛЭГ</div><h2>Тоглоомон онгоц ачаагаа авлаа</h2><p>Хайрцаг онгоцонд зүүгдэж, эсгий уулсын дээгүүр нисэнэ. Хөдөлгөөн секундэд 12 кадраар — яг stop-motion кино шиг.</p></div>
+  <div class="card" data-i="2"><div class="num">03 · УЛААНБААТАР</div><h2>Цастай гэрийн үүдэнд</h2><p>Шавар цас бөмбөлгөөр унаж, хайрцаг гэрийн үүдэнд буулгагдана. Онгоц буцаад нисэнэ.</p></div>
+  <div class="card" data-i="3"><div class="num">04 · НЭЭХ МӨЧ</div><h2>Дотор нь жинхэнэ бараа</h2><p>Туузны зангиа «пүл» хийж тайлагдана, таг нээгдэж сайтын жинхэнэ бараа (Ханбог оффис даашинз) өлгүүртэйгээ гарч ирнэ.</p></div>
+  <div class="card" data-i="4"><div class="num">05 · REELS</div><h2>Гараар хийсэн мэдрэмж — 15 сек</h2><p>Энэ сценийг 9:16-аар бичиж Reels болгоно. Дээрх «▶ Reels» товч дарж бүтэн хувилбарыг үз.</p><a class="cta" href="https://arishopkorea.vercel.app/" style="pointer-events:auto">АриШоп-оос захиалах</a></div>
+  <div class="dots" id="dots"></div>
+</div>
+
+<main><section></section><section></section><section></section><section></section><section></section><section></section></main>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { gsap } from 'gsap';
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage = document.getElementById('stage');
+const GARMENT = 'https://arishopkorea.vercel.app/garments/c463b0b7eb6f.png'; // «Ханбог оффис даашинз» (garments/index.json)
+
+// ---------- Renderer ----------
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#efdcc4');
+scene.fog = new THREE.Fog('#efdcc4', 14, 30);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 80);
+
+// Тайзны гэрэл (студийн softbox мэт)
+scene.add(new THREE.HemisphereLight('#fff6ea', '#b08a6a', 1.25));
+const key = new THREE.DirectionalLight('#fff1dc', 2.4);
+key.position.set(-3.5, 7, 5);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.camera.left = -5; key.shadow.camera.right = 5; key.shadow.camera.top = 5; key.shadow.camera.bottom = -5;
+key.shadow.radius = 6; key.shadow.bias = -0.0008;
+scene.add(key);
+const rim = new THREE.DirectionalLight('#ffd9b8', 0.7); rim.position.set(4, 3, -5); scene.add(rim);
+
+// ---------- Шаврын гадаргуу: хурууны хээ (кодоор зурсан) ----------
+function fingerprintTexture() {
+  const s = 512, cv = document.createElement('canvas'); cv.width = cv.height = s;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
+  let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 34; k++) {
+    const cx = r() * s, cy = r() * s, rot = r() * Math.PI, n = 4 + (r() * 7 | 0);
+    for (let j = 1; j <= n; j++) {
+      g.beginPath();
+      g.ellipse(cx, cy, j * 5.5, j * 3.6, rot, r() * 1.5, Math.PI * (1.2 + r() * 0.8));
+      g.strokeStyle = `rgba(${j % 2 ? 255 : 0},${j % 2 ? 255 : 0},${j % 2 ? 255 : 0},0.16)`;
+      g.lineWidth = 1.6; g.stroke();
+    }
+  }
+  const img = g.getImageData(0, 0, s, s);
+  for (let i = 0; i < img.data.length; i += 4) { const n = (r() - 0.5) * 26; img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n; }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.5, 1.5);
+  return t;
+}
+const printTex = fingerprintTexture();
+const matCache = {};
+function clay(color, opts = {}) {
+  const k = color + JSON.stringify(opts);
+  return matCache[k] ||= new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, bumpMap: printTex, bumpScale: opts.bump ?? 2.2, ...opts.extra });
+}
+// Гараар зуурсан мэт жигд бус гадаргуу — төвөөс гадагш жижиг овойлт
+function lumpy(geo, amt = 0.015, f = 5) {
+  const p = geo.attributes.position, v = new THREE.Vector3(), d = new THREE.Vector3(), c = new THREE.Vector3();
+  geo.computeBoundingBox(); geo.boundingBox.getCenter(c);
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); d.copy(v).sub(c); const L = d.length() || 1;
+    const n = Math.sin(v.x * f * 1.7 + Math.sin(v.y * f * 2.3)) * Math.cos(v.y * f * 1.3 + Math.sin(v.z * f * 1.9)) * Math.sin(v.z * f * 1.1 + v.x * f * 0.7);
+    v.addScaledVector(d.divideScalar(L), n * amt); p.setXYZ(i, v.x, v.y, v.z);
+  }
+  return geo;
+}
+function mesh(geo, color, opts) { const m = new THREE.Mesh(geo, clay(color, opts)); m.castShadow = m.receiveShadow = true; return m; }
+const rbox = (w, h, d, r = 0.04, a = 0.012) => lumpy(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.2, h / 2.2, d / 2.2)), a);
+
+// ---------- «Хүүхэлдэй» бүртгэл: stop-motion-ий жижиг чичиргээ ----------
+const puppets = [];
+function puppet(obj, dyn = false) { puppets.push({ obj, dyn, bp: obj.position.clone(), br: obj.rotation.clone() }); return obj; }
+
+// ---------- Дугуй тавцан (эргэлддэг миниатюр) ----------
+const world = new THREE.Group(); scene.add(world);
+const board = mesh(lumpy(new THREE.CylinderGeometry(3.5, 3.6, 0.34, 72, 2), 0.02), '#e9d6b6', { bump: 1.2 });
+board.position.y = -0.17; world.add(board);
+const studioFloor = new THREE.Mesh(new THREE.CircleGeometry(30, 48), new THREE.MeshStandardMaterial({ color: '#e7d2b6', roughness: 1 }));
+studioFloor.rotation.x = -Math.PI / 2; studioFloor.position.y = -0.34; studioFloor.receiveShadow = true; scene.add(studioFloor);
+
+function patch(x, z, r, color, y = 0.005) {
+  const m = mesh(lumpy(new THREE.CylinderGeometry(r, r * 1.04, 0.05, 40), 0.03, 3), color, { bump: 1.5 });
+  m.position.set(x, y, z); world.add(m); return m;
+}
+patch(-2.05, 0.1, 1.45, '#c9b7a4');  // Сөүлийн талбай
+patch(2.05, 0.15, 1.45, '#fbf7f2');  // Улаанбаатарын цас
+patch(0, -0.3, 1.1, '#93a978');      // уулсын бэл
+
+// --- Сөүл: пастел барилгууд, генерик цамхаг, дэлгүүр ---
+const seoul = new THREE.Group(); world.add(seoul);
+const bcols = ['#e8a9a0', '#a9c4d8', '#f0cf8f', '#b9d1b0', '#d8b8d8', '#f2b48a'];
+[[-2.9, -0.6, 0.45, 1.3], [-2.4, -1.05, 0.5, 1.0], [-1.75, -1.0, 0.42, 1.55], [-1.25, -0.55, 0.4, 0.8], [-3.0, 0.35, 0.42, 0.9], [-1.15, 0.45, 0.36, 0.6]].forEach(([x, z, w, h], i) => {
+  const b = mesh(rbox(w, h, w * 0.9, 0.06), bcols[i]); b.position.set(x, h / 2, z); seoul.add(puppet(b));
+  for (let r = 0; r < Math.floor(h / 0.28); r++) for (let c = 0; c < 2; c++) {
+    const win = mesh(rbox(0.09, 0.1, 0.02, 0.02, 0.004), '#5a4a5e', { bump: 0.5 });
+    win.position.set((c - 0.5) * w * 0.42, -h / 2 + 0.22 + r * 0.26, w * 0.45 + 0.005); b.add(win);
+  }
+});
+// генерик цамхаг толгод дээр
+const hill = mesh(lumpy(new THREE.SphereGeometry(0.55, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), 0.04), '#9bb487'); hill.position.set(-2.55, 0, -1.75); seoul.add(hill);
+const tower = new THREE.Group(); tower.position.set(-2.55, 0.5, -1.75); seoul.add(puppet(tower));
+const tPole = mesh(lumpy(new THREE.CylinderGeometry(0.035, 0.06, 1.1, 16), 0.006), '#f3efe8'); tPole.position.y = 0.55; tower.add(tPole);
+const tPod = mesh(lumpy(new THREE.SphereGeometry(0.13, 24, 16), 0.01), '#e36d5a'); tPod.scale.y = 0.7; tPod.position.y = 0.95; tower.add(tPod);
+const tTip = mesh(new THREE.CylinderGeometry(0.008, 0.02, 0.35, 8), '#f3efe8'); tTip.position.y = 1.2; tower.add(tTip);
+// АриШоп дэлгүүр
+const shop = new THREE.Group(); shop.position.set(-2.05, 0, 0.45); seoul.add(shop);
+const shopBody = mesh(rbox(0.95, 0.62, 0.6, 0.07), '#fff3e2'); shopBody.position.y = 0.31; shop.add(puppet(shopBody));
+const awn = mesh(rbox(1.04, 0.07, 0.34, 0.03), '#D32F3C'); awn.position.set(0, 0.5, 0.38); awn.rotation.x = 0.45; shop.add(puppet(awn));
+const door = mesh(rbox(0.22, 0.36, 0.03, 0.03), '#7a5640'); door.position.set(-0.25, 0.2, 0.31); shop.add(door);
+const signCv = document.createElement('canvas'); signCv.width = 512; signCv.height = 128;
+{ const g = signCv.getContext('2d'); g.fillStyle = '#D32F3C'; g.beginPath(); g.roundRect(4, 4, 504, 120, 40); g.fill();
+  g.fillStyle = '#fff'; g.font = '800 72px Unbounded, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('АриШоп', 256, 68); }
+const signTex = new THREE.CanvasTexture(signCv); signTex.colorSpace = THREE.SRGBColorSpace; signTex.anisotropy = 4;
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.175), new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.7 }));
+sign.position.set(0, 0.74, 0.18); shop.add(puppet(sign));
+const signBack = mesh(rbox(0.74, 0.2, 0.05, 0.03), '#a2242f'); signBack.position.set(0, 0.74, 0.15); shop.add(signBack);
+
+// --- Уулс (эсгий/шавар), нарс ---
+const mts = new THREE.Group(); world.add(mts);
+[[-0.45, -0.9, 0.62, 1.35], [0.35, -1.25, 0.75, 1.6], [0.05, 0.1, 0.5, 0.95], [0.75, -0.25, 0.42, 0.8], [-0.7, 0.35, 0.36, 0.6]].forEach(([x, z, r, h]) => {
+  const m = mesh(lumpy(new THREE.ConeGeometry(r, h, 28, 6), 0.05, 3), '#7f9a6c'); m.position.set(x, h / 2, z); mts.add(puppet(m));
+  const cap = mesh(lumpy(new THREE.ConeGeometry(r * 0.42, h * 0.42, 28, 3), 0.025, 4), '#fbf8f3'); cap.position.y = h * 0.29 + 0.01; m.add(cap);
+});
+function pine(x, z, s = 1, parent = world) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s);
+  const trunk = mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.14, 8), '#6b4a34'); trunk.position.y = 0.07; g.add(trunk);
+  for (let i = 0; i < 3; i++) { const c = mesh(lumpy(new THREE.ConeGeometry(0.2 - i * 0.045, 0.26, 14, 2), 0.012), i === 2 ? '#f6f3ee' : '#3f6b4a'); c.position.y = 0.2 + i * 0.13; g.add(c); }
+  parent.add(puppet(g)); return g;
+}
+pine(-0.95, -0.25, 0.9); pine(0.95, 0.6, 0.8); pine(-0.35, 0.95, 0.75); pine(1.05, -1.0, 1);
+
+// --- Улаанбаатар: гэр, орон сууц, нарс ---
+const ub = new THREE.Group(); world.add(ub);
+const ger = new THREE.Group(); ger.position.set(2.25, 0, -0.25); ub.add(puppet(ger));
+const gWall = mesh(lumpy(new THREE.CylinderGeometry(0.58, 0.6, 0.44, 40, 2), 0.012), '#fbf6ee'); gWall.position.y = 0.22; ger.add(gWall);
+const gRoof = mesh(lumpy(new THREE.ConeGeometry(0.66, 0.34, 40, 3), 0.012), '#ddcfb8'); gRoof.position.y = 0.6; ger.add(gRoof);
+const gRing = mesh(new THREE.TorusGeometry(0.09, 0.025, 8, 24), '#8a5a3a'); gRing.rotation.x = Math.PI / 2; gRing.position.y = 0.76; ger.add(gRing);
+const gBand = mesh(new THREE.TorusGeometry(0.595, 0.018, 8, 48), '#8a5a3a'); gBand.rotation.x = Math.PI / 2; gBand.position.y = 0.3; ger.add(gBand);
+const gDoor = mesh(rbox(0.2, 0.3, 0.04, 0.02), '#e0782c'); gDoor.position.set(0, 0.16, 0.6); ger.add(gDoor);
+const gDoorL = mesh(rbox(0.12, 0.02, 0.02, 0.008), '#f6d35a'); gDoorL.position.set(0, 0.22, 0.625); ger.add(gDoorL);
+[[2.95, -1.35, 0.42, 1.15, '#d9cbb7'], [2.25, -1.65, 0.48, 1.4, '#c8b7a6'], [1.5, -1.45, 0.4, 0.9, '#e0c9a8']].forEach(([x, z, w, h, c]) => {
+  const b = mesh(rbox(w, h, w * 0.8, 0.05), c); b.position.set(x, h / 2, z); ub.add(puppet(b));
+  for (let r = 0; r < Math.floor(h / 0.24); r++) for (let k = 0; k < 3; k++) {
+    const win = mesh(rbox(0.07, 0.08, 0.02, 0.02, 0.003), r % 3 === 1 && k === 1 ? '#f6d35a' : '#5b6c7a', { bump: 0.4 });
+    win.position.set((k - 1) * w * 0.28, -h / 2 + 0.2 + r * 0.22, w * 0.4 + 0.005); b.add(win);
+  }
+});
+pine(3.0, 0.6, 0.8); pine(1.35, 1.25, 0.7); pine(3.05, -0.3, 0.65);
+
+// ---------- Хайрцаг (туузтай) ----------
+const parcel = new THREE.Group(); world.add(puppet(parcel, true));
+const pBody = mesh(rbox(0.46, 0.34, 0.46, 0.05), '#c99360'); pBody.position.y = 0.17; parcel.add(pBody);
+const ribbonMat = '#D32F3C';
+const rib1 = mesh(rbox(0.07, 0.355, 0.475, 0.02, 0.004), ribbonMat); rib1.position.y = 0.17; parcel.add(rib1);
+const rib2 = mesh(rbox(0.475, 0.355, 0.07, 0.02, 0.004), ribbonMat); rib2.position.y = 0.17; parcel.add(rib2);
+const lidPivot = new THREE.Group(); lidPivot.position.set(0, 0.34, -0.24); parcel.add(lidPivot);
+const lid = mesh(rbox(0.5, 0.08, 0.5, 0.035), '#d19c69'); lid.position.set(0, 0.03, 0.24); lidPivot.add(lid);
+const lr1 = mesh(rbox(0.075, 0.03, 0.505, 0.012, 0.002), ribbonMat); lr1.position.set(0, 0.06, 0.24); lidPivot.add(lr1);
+const lr2 = mesh(rbox(0.505, 0.03, 0.075, 0.012, 0.002), ribbonMat); lr2.position.set(0, 0.06, 0.24); lidPivot.add(lr2);
+const bow = new THREE.Group(); bow.position.set(0, 0.09, 0.24); lidPivot.add(bow);
+[-1, 1].forEach(s => { const loop = mesh(lumpy(new THREE.TorusGeometry(0.07, 0.025, 10, 20), 0.006), ribbonMat); loop.position.x = s * 0.07; loop.rotation.set(Math.PI / 2.4, s * 0.5, 0); loop.scale.set(1, 0.7, 1); bow.add(loop); });
+const knot = mesh(lumpy(new THREE.SphereGeometry(0.035, 12, 10), 0.004), '#b8262f'); bow.add(knot);
+const ribbonsBody = [rib1, rib2, lr1, lr2];
+
+// Хайрцаг доторх бараа (сайтын жинхэнэ зураг)
+const garment = new THREE.Group(); parcel.add(garment);
+const hanger = new THREE.Group(); garment.add(hanger);
+const hHook = mesh(new THREE.TorusGeometry(0.045, 0.012, 8, 20, Math.PI * 1.4), '#cfd3d8', { extra: { metalness: 0.4, roughness: 0.4 } }); hHook.position.y = 0.06; hHook.rotation.z = -0.4; hanger.add(hHook);
+const hBar = mesh(lumpy(new THREE.CapsuleGeometry(0.018, 0.42, 4, 10), 0.002), '#a7744c'); hBar.rotation.z = Math.PI / 2; hanger.add(hBar);
+let garmentPlane = null;
+const ghostMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5 });
+const tl = new THREE.TextureLoader(); tl.setCrossOrigin('anonymous');
+tl.load(GARMENT, tex => {
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const a = tex.image.width / tex.image.height, h = 1.15;
+  garmentPlane = new THREE.Mesh(new THREE.PlaneGeometry(h * a, h), new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 }));
+  garmentPlane.position.y = -h / 2 - 0.01; garmentPlane.castShadow = true;
+  garmentPlane.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.4 });
+  garment.add(garmentPlane);
+}, undefined, () => {
+  // Зураг ачаалагдаагүй бол орлуулагч (зураг зохиохгүй)
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 400; const g = cv.getContext('2d');
+  g.strokeStyle = '#2b2119'; g.setLineDash([10, 8]); g.lineWidth = 4; g.strokeRect(6, 6, 244, 388);
+  g.fillStyle = '#2b2119'; g.font = '700 22px system-ui'; g.textAlign = 'center'; g.fillText('энд барааны', 128, 190); g.fillText('зураг орно', 128, 220);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  garmentPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.94), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+  garmentPlane.position.y = -0.48; garment.add(garmentPlane);
+});
+
+// ---------- Тоглоомон онгоц ----------
+const plane = new THREE.Group(); world.add(puppet(plane, true));
+const fus = mesh(lumpy(new THREE.CapsuleGeometry(0.12, 0.5, 6, 16), 0.006), '#f2c14e'); fus.rotation.x = Math.PI / 2; plane.add(fus);
+const wing = mesh(rbox(1.05, 0.045, 0.24, 0.02, 0.006), '#D32F3C'); wing.position.set(0, 0.02, 0.02); plane.add(wing);
+const tailW = mesh(rbox(0.38, 0.035, 0.13, 0.015, 0.003), '#D32F3C'); tailW.position.set(0, 0.04, -0.33); plane.add(tailW);
+const fin = mesh(rbox(0.035, 0.2, 0.15, 0.015, 0.003), '#D32F3C'); fin.position.set(0, 0.13, -0.33); plane.add(fin);
+const cockpit = mesh(lumpy(new THREE.SphereGeometry(0.075, 16, 12), 0.004), '#8fc3dd'); cockpit.position.set(0, 0.1, 0.1); cockpit.scale.set(1, 0.7, 1.3); plane.add(cockpit);
+const prop = new THREE.Group(); prop.position.z = 0.4; plane.add(prop);
+const hub = mesh(new THREE.SphereGeometry(0.04, 10, 8), '#5a4a3e'); prop.add(hub);
+[0, Math.PI / 2].forEach(r => { const bl = mesh(rbox(0.36, 0.035, 0.012, 0.01, 0.002), '#5a4a3e'); bl.rotation.z = r; prop.add(bl); });
+const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 6), clay('#6b4a34', { bump: 0 })); world.add(rope);
+
+// ---------- Шавар цас ----------
+const SN = 150, snow = new THREE.InstancedMesh(lumpy(new THREE.SphereGeometry(0.028, 8, 6), 0.004), clay('#ffffff', { bump: 0.6 }), SN);
+snow.castShadow = false; world.add(snow);
+const snowSeed = Array.from({ length: SN }, (_, i) => ({ x: 0.6 + Math.random() * 2.7, z: -1.7 + Math.random() * 3.2, o: Math.random(), s: 0.6 + Math.random() * 0.8 }));
+const dummy = new THREE.Object3D();
+
+// ---------- Post: tilt-shift (миниатюр) + кадр бүрт солигдох ширхэг ----------
+const rt = new THREE.WebGLRenderTarget(2, 2, { samples: 4, type: THREE.HalfFloatType });
+const post = new THREE.ShaderMaterial({
+  uniforms: { tDiffuse: { value: rt.texture }, res: { value: new THREE.Vector2(1, 1) }, focusY: { value: 0.5 }, seed: { value: 0 }, blur: { value: 1 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 res; uniform float focusY, seed, blur; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+    void main(){
+      float d = abs(vUv.y - focusY);
+      float r = blur * smoothstep(0.14, 0.5, d) * 7.0;
+      vec4 c = texture2D(tDiffuse, vUv); float wsum = 1.0;
+      for (int i = 0; i < 14; i++) {
+        float fi = float(i); float a = fi * 2.39996; float rr = sqrt((fi + 0.5) / 14.0) * r;
+        c += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * rr / res); wsum += 1.0;
+      }
+      c /= wsum;
+      vec2 q = vUv - 0.5; c.rgb *= 1.0 - dot(q, q) * 0.55;
+      gl_FragColor = vec4(c.rgb, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      gl_FragColor.rgb += (h(vUv * res + seed) - 0.5) * 0.035;
+    }`,
+  depthTest: false, depthWrite: false, toneMapped: true
+});
+const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
+
+// ---------- Хэмжээ ----------
+let W = 1, H = 1, aspect = 1;
+function resize() {
+  W = stage.clientWidth; H = stage.clientHeight; aspect = W / H;
+  renderer.setSize(W, H, false);
+  const pr = renderer.getPixelRatio();
+  rt.setSize(Math.floor(W * pr), Math.floor(H * pr));
+  post.uniforms.res.value.set(W * pr, H * pr);
+  camera.aspect = aspect;
+  // том дэлгэцэнд зүүн талын текстийн самбарыг тооцож сценийг баруун тийш шилжүүлнэ
+  const side = (innerWidth >= 900 && innerWidth >= innerHeight && !state?.reels) ? 200 : 0;
+  if (side) camera.setViewOffset(W, H, -side, 0, W, H); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+var state = { target: 0, p: 0, stepped: true, reels: false };
+addEventListener('resize', resize); resize();
+
+// ---------- Туслахууд ----------
+const clamp01 = x => Math.min(1, Math.max(0, x));
+const seg = (p, a, b) => clamp01((p - a) / (b - a));
+const ease = t => t * t * (3 - 2 * t);
+const back = t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const S = V(-1.75, 0.0, 1.05);   // Сөүлийн дэлгүүрийн өмнө
+const U = V(2.15, 0.0, 0.85);    // гэрийн үүдэнд
+function flightPos(t) { // Сөүл → Улаанбаатар нум (уулсын дээгүүр)
+  const p = new THREE.Vector3().lerpVectors(V(S.x, 0.9, S.z), V(U.x, 0.9, U.z), t);
+  p.y += Math.sin(Math.PI * t) * 1.55; p.z -= Math.sin(Math.PI * t) * 0.7; return p;
+}
+const camKeys = [ // [progress, pos, target]
+  [0.00, V(-1.4, 1.5, 4.2), V(-2.0, 0.55, 0.45)],
+  [0.17, V(-2.45, 1.75, 4.1), V(-1.85, 0.6, 0.6)],
+  [0.60, V(2.1, 1.35, 3.75), V(2.1, 0.5, 0.45)],
+  [0.70, V(2.05, 1.25, 3.4), V(2.1, 0.6, 0.6)],
+  [0.84, V(1.5, 1.85, 4.6), V(2.15, 1.1, 0.85)],
+  [1.00, V(0.4, 6.4, 8.4), V(0.0, 0.1, -0.1)]
+];
+const camPos = new THREE.Vector3(), camTgt = new THREE.Vector3();
+function camAt(p, boxPos) {
+  if (p > 0.24 && p < 0.58) { // нислэгийн үед онгоцыг дагана
+    const w = ease(seg(p, 0.24, 0.3)) * (1 - ease(seg(p, 0.52, 0.58)));
+    const a = camKeyAt(p); const tg = boxPos.clone().add(V(0, 0.35, 0));
+    camTgt.lerpVectors(a[1], tg, w); camPos.lerpVectors(a[0], tg.clone().add(V(-0.3, 1.15, 4.0)), w); return;
+  }
+  const a = camKeyAt(p); camPos.copy(a[0]); camTgt.copy(a[1]);
+}
+function camKeyAt(p) {
+  let i = 0; while (i < camKeys.length - 2 && p > camKeys[i + 1][0]) i++;
+  const [p0, a0, t0] = camKeys[i], [p1, a1, t1] = camKeys[i + 1];
+  const t = ease(seg(p, p0, p1));
+  return [a0.clone().lerp(a1, t), t0.clone().lerp(t1, t)];
+}
+
+// ---------- Сцены төлөв ----------
+const tmp = new THREE.Vector3();
+function update(p, time) {
+  // 01 туузаар боох (0.03–0.15)
+  const wrap = back(seg(p, 0.03, 0.15));
+  ribbonsBody.forEach(r => r.scale.set(Math.max(0.001, wrap), 1, 1));
+  rib1.scale.set(1, Math.max(0.001, wrap), 1); rib2.scale.set(1, Math.max(0.001, wrap), 1);
+  lr1.scale.set(1, 1, Math.max(0.001, wrap)); lr2.scale.set(Math.max(0.001, wrap), 1, 1);
+  const bowIn = back(seg(p, 0.12, 0.18)), bowOut = ease(seg(p, 0.69, 0.73));
+  bow.scale.setScalar(Math.max(0.001, bowIn * (1 - bowOut)));
+  bow.position.y = 0.09 + bowOut * 0.35;
+
+  // Онгоц ба хайрцаг
+  const arrive = ease(seg(p, 0.18, 0.27));  // онгоц ирж хайрцагны дээр зогсоно
+  const fly = ease(seg(p, 0.30, 0.52));
+  const drop = ease(seg(p, 0.52, 0.59));
+  const leave = ease(seg(p, 0.6, 0.7));
+  let pp;
+  if (p < 0.27) pp = V(-3.9, 2.6, 1.6).lerp(V(S.x, 0.9, S.z), arrive);
+  else if (p < 0.30) pp = V(S.x, 0.9 + ease(seg(p, 0.27, 0.30)) * 0.1, S.z);
+  else if (p < 0.52) pp = flightPos(fly).add(V(0, 0.1 * (1 - fly), 0));
+  else if (p < 0.6) pp = V(U.x, 1.0 - drop * 0.1, U.z);
+  else pp = V(U.x, 0.9, U.z).lerp(V(4.6, 3.2, 2.4), leave);
+  plane.position.copy(pp);
+  // чиглэл
+  const look = (p < 0.27) ? V(S.x, 0.9, S.z).sub(V(-3.9, 2.6, 1.6)) : (p < 0.52 && p >= 0.30) ? flightPos(Math.min(1, fly + 0.02)).sub(flightPos(Math.max(0, fly - 0.02))) : (p >= 0.6) ? V(1, 0.5, 0.4) : V(1, 0, -0.2);
+  look.y *= 0.5; tmp.copy(pp).add(look.normalize()); plane.lookAt(tmp);
+  plane.rotation.z += (p > 0.30 && p < 0.52) ? -Math.sin(Math.PI * fly) * 0.35 : 0;
+  plane.visible = p > 0.17 && p < 0.69;
+  prop.rotation.z = time * (reduce ? 4 : 22);
+
+  // хайрцаг: олс, өргөх, буулгах
+  const hang = (p >= 0.30 && p < 0.59);
+  const lift = ease(seg(p, 0.285, 0.30));
+  const ropeLen = 0.42;
+  if (p < 0.285) parcel.position.copy(S);
+  else if (p < 0.30) parcel.position.set(S.x, lift * 0.25, S.z);
+  else if (p < 0.52) parcel.position.copy(pp).add(V(0, -ropeLen - 0.38, 0));
+  else if (p < 0.59) { parcel.position.set(U.x, Math.max(0, (1 - drop) * (pp.y - ropeLen - 0.38)), U.z); }
+  else parcel.position.copy(U);
+  parcel.rotation.set(0, (p < 0.30 ? 0.35 : p < 0.59 ? 0.35 + Math.sin(time * 2) * (reduce ? 0 : 0.08) : -0.25), 0);
+  if (hang || (p >= 0.285 && p < 0.30)) {
+    rope.visible = true;
+    const top = plane.position.clone().add(V(0, -0.1, 0)), bot = parcel.position.clone().add(V(0, 0.4, 0));
+    rope.position.copy(top).add(bot).multiplyScalar(0.5); rope.scale.y = Math.max(0.01, top.distanceTo(bot));
+    rope.lookAt(bot); rope.rotateX(Math.PI / 2);
+  } else rope.visible = false;
+
+  // 04 таг нээх, бараа гарах
+  const open = back(seg(p, 0.72, 0.79));
+  lidPivot.rotation.x = -open * 1.95;
+  const rise = ease(seg(p, 0.76, 0.86));
+  garment.visible = p > 0.755;
+  garment.position.set(0, 0.25 + rise * 1.95, 0.02);
+  garment.scale.setScalar(0.25 + rise * 0.75);
+  garment.rotation.y = 0.25 + Math.sin(time * 1.3) * (reduce ? 0 : 0.18) * rise;
+
+  // 03 цас
+  const snowOn = seg(p, 0.48, 0.55);
+  snow.visible = snowOn > 0;
+  for (let i = 0; i < SN; i++) {
+    const s = snowSeed[i];
+    const y = reduce ? 0.02 + (i % 7) * 0.004 : 0.02 + ((s.o - time * 0.09 * s.s) % 1 + 1) % 1 * 3.2;
+    dummy.position.set(s.x, y, s.z); dummy.scale.setScalar(snowOn * (y < 0.05 ? 1.2 : 1)); dummy.updateMatrix();
+    snow.setMatrixAt(i, dummy.matrix);
+  }
+  snow.instanceMatrix.needsUpdate = true;
+
+  // Тавцан 5-р бүлэгт аажим эргэнэ (turntable)
+  world.rotation.y = ease(seg(p, 0.86, 1)) * -0.5 + (p > 0.98 && !reduce ? (time % 100) * 0.0 : 0);
+
+  // Камер
+  camAt(p, parcel.position.clone().applyMatrix4(world.matrixWorld));
+  // гар утасны өндөр дэлгэцэнд камерыг холдуулна
+  const f = aspect < 1.05 ? Math.min(1.75, 1 + (1.05 - aspect) * 1.15) : 1;
+  camPos.sub(camTgt).multiplyScalar(f).add(camTgt);
+  camera.position.copy(camPos); camera.lookAt(camTgt);
+  post.uniforms.blur.value = reduce ? 0.4 : (1 - ease(seg(p, 0.9, 1)) * 0.35);
+}
+
+// stop-motion «чичиргээ»: зөвхөн кадр солигдох бүрт, маш бага
+let stepIdx = 0;
+function boil(stepped) {
+  const amp = (stepped && !reduce) ? 1 : 0;
+  for (let i = 0; i < puppets.length; i++) {
+    const u = puppets[i];
+    const r1 = Math.sin((i + 1) * 91.7 + stepIdx * 12.9898) * 43758.5453 % 1, r2 = Math.sin((i + 3) * 37.1 + stepIdx * 78.233) * 12543.123 % 1;
+    if (!u.dyn) { u.obj.position.copy(u.bp); u.obj.rotation.copy(u.br); }
+    u.obj.rotation.z += r1 * 0.012 * amp; u.obj.rotation.x += r2 * 0.008 * amp;
+    u.obj.position.x += r2 * 0.004 * amp; u.obj.position.y += Math.abs(r1) * 0.003 * amp;
+  }
+}
+
+// ---------- Гүйлгэх, бүлгүүд ----------
+const cards = [...document.querySelectorAll('.card')];
+const bounds = [0, 0.2, 0.5, 0.68, 0.86];
+const dots = document.getElementById('dots'); cards.forEach(() => dots.appendChild(document.createElement('i')));
+cards.forEach(c => { const h = c.querySelector('h2'); h.innerHTML = h.textContent.split(' ').map(w => `<span class="w"><span>${w}</span></span>`).join(' '); });
+let cur = -1;
+function showCard(i) {
+  if (i === cur) return; cur = i;
+  cards.forEach((c, k) => c.classList.toggle('on', k === i));
+  [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
+  if (reduce) return;
+  const c = cards[i];
+  gsap.fromTo(c.querySelectorAll('h2 .w > span'), { yPercent: 110 }, { yPercent: 0, duration: 0.55, stagger: 0.05, ease: 'power3.out' });
+  gsap.fromTo(c.querySelectorAll('.num, p, .cta'), { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.5, delay: 0.15, stagger: 0.06 });
+}
+const bar = document.getElementById('bar'), frame = document.getElementById('reelframe');
+function readScroll() {
+  if (state.reels) return;
+  const max = document.documentElement.scrollHeight - innerHeight;
+  state.target = max > 0 ? clamp01(scrollY / max) : 0;
+}
+addEventListener('scroll', readScroll, { passive: true }); readScroll();
+
+// 12 кадр ⇄ 60 кадр
+const fpsBtn = document.getElementById('fpsBtn');
+fpsBtn.onclick = () => { state.stepped = !state.stepped; fpsBtn.textContent = state.stepped ? '12 кадр' : '60 кадр'; fpsBtn.classList.toggle('on', state.stepped); };
+
+// Reels горим: 9:16 бүтэн дэлгэцээр 15 секунд автоматаар
+const cap = document.getElementById('cap'), reelBtn = document.getElementById('reelBtn');
+const caps = [['Сөүлд гараар боосон', 'АриШоп'], ['Уулсын дээгүүр', '7–14 хоногт'], ['Улаанбаатарт ирлээ', 'гэрийн үүдэнд'], ['Нээгээд үз', 'Солонгосоос — танд'], ['АриШоп', 'arishopkorea.vercel.app']];
+let reelTween = null;
+reelBtn.onclick = () => {
+  state.reels = !state.reels; document.body.classList.toggle('reels', state.reels);
+  reelBtn.textContent = state.reels ? '✕ Гарах' : '▶ Reels'; reelBtn.classList.toggle('on', state.reels);
+  resize();
+  if (reelTween) reelTween.kill();
+  if (state.reels) { state.p = state.target = 0; reelTween = gsap.to(state, { target: 1, duration: reduce ? 6 : 15, ease: 'none' }); }
+  else readScroll();
+};
+
+// ---------- Гол давталт ----------
+let last = 0, t0 = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const stepped = state.stepped;
+  if (stepped && now - last < 1000 / 12) return;   // stop-motion: секундэд 12 кадр
+  last = now; stepIdx++;
+  const time = (now - t0) / 1000;
+  state.p = reduce ? state.target : state.p + (state.target - state.p) * (stepped ? 0.45 : 0.12);
+  if (Math.abs(state.target - state.p) < 0.0005) state.p = state.target;
+  const p = state.p;
+  world.updateMatrixWorld();
+  update(p, time);
+  boil(stepped);
+  // UI
+  let ci = 0; for (let k = 0; k < bounds.length; k++) if (p >= bounds[k] - 0.0001) ci = k;
+  showCard(ci);
+  if (state.reels) { const [a, b] = caps[ci]; const html = `${a}<small>${b}</small>`; if (cap.innerHTML !== html) cap.innerHTML = html; }
+  bar.style.width = (p * 100).toFixed(2) + '%';
+  frame.style.opacity = state.reels ? 0 : ease(seg(p, 0.88, 0.97)).toFixed(3);
+  post.uniforms.seed.value = stepIdx % 97;
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+}
+requestAnimationFrame(loop);
+window.__demo = { state };
+</script>
+</body>
+</html>
