@@ -1,0 +1,39 @@
+name: Сайтын шалгалт (Playwright + axe)
+
+# PR бүр дээр: repo-г локал серверээр нээж JS алдаа, гарчиг/og, ТОП 10, утасны дэлгэцээс хальсан эсэх,
+#   хүртээмжийг (axe-core) шалгана. Ноцтой алдаа гарвал PR улаан болно.
+# Өдөр бүр: амьд сайтыг (arishopkorea.vercel.app) шалгана — эвдэрвэл Actions-д улаанаар харагдана.
+on:
+  pull_request:
+    paths: ['**.html', 'top10.json', 'sw.js', 'manifest.json', 'scripts/site-check.mjs', '.github/workflows/site-check.yml']
+  schedule:
+    - cron: '17 23 * * *' # өдөр бүр 07:17 Улаанбаатар
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04 # ubuntu-latest (26.04)-ийг Playwright 1.57 дэмждэггүй
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Playwright суулгах
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.57.0 @axe-core/playwright@4.10.2
+          npx playwright install --with-deps chromium
+      - name: Шалгах
+        env:
+          SITE_URL: ${{ github.event_name == 'schedule' && 'https://arishopkorea.vercel.app' || '' }}
+        run: node scripts/site-check.mjs
+      - name: Дэлгэцийн зураг, тайлан хадгалах
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-check
+          path: out/site-check/
+          retention-days: 7

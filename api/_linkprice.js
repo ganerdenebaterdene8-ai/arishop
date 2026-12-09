@@ -51,6 +51,25 @@ export function nonKrwCurrency(html) {
   return cur.some(c => c.toUpperCase() !== 'KRW');
 }
 
+const WRAP_PARAMS = ['link', 'ofl', 'afl', 'ifl', 'url', 'u', 'target', 'redirect', 'deep_link_value', 'af_web_dp', '$fallback_url'];
+// Зөвшөөрөгдсөн дэлгүүрийн хаяг болгох: http→https, эсвэл дамжуулагч холбоосын параметрээс жинхэнэ хаягийг гаргах.
+// Буцаах хаяг заавал allowHost-д тэнцэнэ — тэгэхгүй бол null (SSRF хамгаалалт хэвээр).
+export function unwrapLink(u, allowHost, depth = 0) {
+  let x;
+  try { x = new URL(u); } catch (e) { return null; }
+  if (!allowHost) return x.href;
+  if (allowHost(x.hostname)) {
+    if (x.protocol === 'http:') x.protocol = 'https:';
+    return x.protocol === 'https:' ? x.href : null;
+  }
+  if (depth > 2) return null;
+  for (const k of WRAP_PARAMS) {
+    const v = x.searchParams.get(k);
+    if (v && /^https?:\/\//i.test(v)) { const r = unwrapLink(v, allowHost, depth + 1); if (r) return r; }
+  }
+  return null;
+}
+
 // allowHost(hostname) өгвөл зөвхөн тэр хостууд руу хандана: redirect-ийг гараар дагаж, очих хаяг бүрийг
 // ХАНДАХААС ӨМНӨ шалгана (SSRF). requireKrw үед KRW биш валюттай хуудсыг хүлээн авахгүй.
 export async function priceFromLink(url, timeoutMs = 6000, allowHost = null, requireKrw = false) {
@@ -73,16 +92,50 @@ export async function priceFromLink(url, timeoutMs = 6000, allowHost = null, req
       if (!allowHost || r.status < 300 || r.status >= 400) break;
       const loc = r.headers && r.headers.get && r.headers.get('location');
       if (!loc) return null;
-      const next = new URL(loc, cur).href;
-      if (!okHost(next)) return null;
+      // Апп-ын хуваалцах холбоос: дэлгүүр → gmkt.page.link / onelink → http://mitem… гэх мэт дамждаг.
+      // Зөвшөөрөгдөөгүй дамжуулагчийн доторх (link=, ofl= …) дэлгүүрийн хаягийг гаргаж, http-г https болгоно.
+      const next = unwrapLink(new URL(loc, cur).href, allowHost);
+      if (!next || !okHost(next)) { console.warn('linkprice: redirect blocked', String(loc).slice(0, 120)); return null; }
       cur = next; r = null;
     }
-    if (!r || !r.ok) return null;
+    if (!r || !r.ok) { console.warn('linkprice:', new URL(cur).hostname, r ? r.status : 'no-response'); return null; }
     const html = (await r.text()).slice(0, 2000000);
     if (requireKrw && nonKrwCurrency(html)) return null;
     const krw = priceFromHtml(html);
     return krw ? { krw, title: titleFromHtml(html), image: imageFromHtml(html) } : null;
   } catch (e) {
+    console.warn('linkprice:', url.slice(0, 80), e.message);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Musinsa: барааны хуудас JS-ээр зурагддаг тул HTML-ээс үнэ олдохгүй байх нь элбэг —
+// дэлгүүрийн өөрийн барааны JSON (goods-detail.musinsa.com) -оос уншина.
+export async function musinsaGoods(url, timeoutMs = 6000) {
+  let id;
+  try { id = (new URL(url).pathname.match(/\/(?:products|goods|app\/goods)\/(\d{3,12})/) || [])[1]; } catch (e) { return null; }
+  if (!id) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch('https://goods-detail.musinsa.com/api2/goods/' + id, {
+      signal: ctrl.signal,
+      headers: { Accept: 'application/json', 'Accept-Language': 'ko-KR,ko;q=0.9', Referer: 'https://www.musinsa.com/products/' + id,
+        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' },
+    });
+    if (!r.ok) { console.warn('musinsa api:', id, r.status); return null; }
+    const d = (await r.json()).data || {};
+    const p = d.goodsPrice || {};
+    const krw = [p.salePrice, p.couponPrice, p.normalPrice, d.salePrice, d.normalPrice].map(num).find(ok);
+    let img = String(d.thumbnailImageUrl || d.goodsImageUrl || '');
+    if (img.startsWith('//')) img = 'https:' + img;
+    else if (img.startsWith('/')) img = 'https://image.msscdn.net' + img;
+    if (!krw || !/^https:\/\//.test(img)) return null;
+    return { krw, title: String(d.goodsNm || '').slice(0, 80), image: img };
+  } catch (e) {
+    console.warn('musinsa api:', id, e.message);
     return null;
   } finally {
     clearTimeout(timer);

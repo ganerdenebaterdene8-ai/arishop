@@ -3,6 +3,7 @@
 // GitHub Actions (weekly-stats.yml) үүнийг дуудаж bot-data салбарт хадгална.
 // Хувийн мэдээлэл (утас, хаяг, нэр, мессеж) энд ОРОХГҮЙ. Мөнгөн дүн ч гаргахгүй — зөвхөн тоо.
 import CATALOG from './_catalog.js';
+import { cmd, dbReady } from './_db.js';
 
 const G = 'https://graph.facebook.com/v21.0/';
 const FS = 'https://firestore.googleapis.com/v1/projects/arishop-2671a/databases/(default)/documents/prices/';
@@ -16,8 +17,13 @@ async function facebook() {
   if (!PAGE || !TOKEN) throw new Error('FB_PAGE_ID / FB_PAGE_TOKEN алга');
   const since = Math.floor((now - 2 * WEEK) / 1000);
   const fields = 'message,created_time,permalink_url,shares,reactions.summary(true).limit(0),comments.summary(true).limit(0)';
-  const r = await fetch(G + PAGE + '/posts?limit=50&since=' + since + '&fields=' + encodeURIComponent(fields) + '&access_token=' + TOKEN);
-  const d = await r.json();
+  // /posts нь 'pages_read_user_content' эрх шаарддаг (#10) — тэр үед Page-ийн өөрийн постыг /published_posts-оос авна
+  let d;
+  for (const edge of ['/posts', '/published_posts']) {
+    const r = await fetch(G + PAGE + edge + '?limit=50&since=' + since + '&fields=' + encodeURIComponent(fields) + '&access_token=' + TOKEN);
+    d = await r.json();
+    if (!d.error || d.error.code !== 10) break;
+  }
   if (d.error) throw new Error('facebook: ' + d.error.message);
   const posts = (d.data || []).map((p) => ({
     date: p.created_time,
@@ -34,14 +40,8 @@ async function facebook() {
 
 // 2) Захиалга: нийлбэр тоо (Upstash Redis)
 async function orders() {
-  const URL = process.env.KV_REST_API_URL, TOKEN = process.env.KV_REST_API_TOKEN;
-  if (!URL || !TOKEN) return { skipped: 'Upstash Redis (KV_REST_API_URL / KV_REST_API_TOKEN) Vercel дээр тохируулаагүй' };
-  const cmd = async (...args) => {
-    const r = await fetch(URL, { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify(args) });
-    const j = await r.json();
-    if (j.error) throw new Error(j.error);
-    return j.result;
-  };
+  // _db.js-тэй ижил: KV_REST_API_* эсвэл UPSTASH_REDIS_REST_* аль нэгийг нь хүлээн авна
+  if (!dbReady()) return { skipped: 'Upstash Redis (KV_REST_API_URL/TOKEN эсвэл UPSTASH_REDIS_REST_URL/TOKEN) Vercel дээр тохируулаагүй' };
   const ids = (await cmd('ZRANGEBYSCORE', 'orders', now - 4 * WEEK, now)) || [];
   const weeks = [0, 0, 0, 0], byStatus = {}, products = {};
   for (const id of ids) {
