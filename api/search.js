@@ -3,7 +3,7 @@
 // Монгол үгийг жижиг толь бичгээр солонгос руу хөрвүүлнэ. Үнийг сайтын бусад хэсэгтэй ЯГ ижил томьёогоор ₮ болгоно (_pricing.js).
 import crypto from 'crypto';
 import { krwToMnt } from './_pricing.js';
-import { priceFromLink } from './_linkprice.js';
+import { priceFromLink, musinsaGoods } from './_linkprice.js';
 
 const MARGIN = Number(process.env.MARGIN || 0.15);
 const SHIP_MNT = Number(process.env.SHIP_MNT || 0);
@@ -126,7 +126,7 @@ async function linkMode(raw, res) {
   if (!mall || !krPage) {
     return res.json({ query: raw, mode: 'link', count: 0, items: [], links: ask('Сайн байна уу! Энэ барааг захиалмаар байна: ' + u.href), hint: 'Энэ дэлгүүрийн үнийг автоматаар уншдаггүй. Messenger-ээр холбоосоо илгээвэл бид үнийг нь хэлж өгнө.' });
   }
-  const got = await priceFromLink(u.href, 6000, (h) => shopOf(h) === mall, true);
+  const got = (mall === 'Musinsa' && (await musinsaGoods(u.href))) || (await priceFromLink(u.href, 6000, (h) => shopOf(h) === mall, true));
   const links = ask('Сайн байна уу! ' + mall + '-ээс энэ барааг захиалмаар байна (хэмжээ/өнгө: ...): ' + u.href);
   if (!got || !got.image) {
     return res.json({ query: raw, mode: 'link', mall, count: 0, items: [], links, hint: mall + '-ийн үнийг автоматаар уншиж чадсангүй (дэлгүүр гаднаас уншихыг хаадаг). Messenger-ээр холбоос, хэмжээ, өнгөө илгээгээрэй — үнийг нь баталгаажуулж хэлнэ.' });
