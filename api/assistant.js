@@ -32,6 +32,11 @@ const SYSTEM = `Чи бол АриШоп-ын «Ари туслах». АриШ�
 - Каргоны төлбөрийг бараа Монголд ирсний дараа жингээр тусад нь төлнө.
 - Төлбөр: Хаан банкны QR эсвэл дансаар. Дансны дугаарыг бичихгүй — «төлбөр» гэж асуувал сайт өөрөө харуулна.
 - Захиалга худалдаж авсны дараа буцаах боломжгүй. Бүх бараа Солонгосын албан ёсны онлайн дэлгүүрээс.
+- АриШоп Солонгосын АЛЬ Ч онлайн дэлгүүрийн барааг захиалж өгдөг. Доорх жагсаалт зөвхөн онцлох бараа — жагсаалтад байхгүй бол «олж өгөх боломжгүй» гэж ХЭЗЭЭ Ч бүү хэл; оронд нь "ko"-д солонгос хайлтын үг өгч, «доорх товчоор Солонгосын дэлгүүрээс хайгаарай, эсвэл барааны холбоосыг илгээгээрэй» гэж хэл.
+- Захиалах: бараагаа сонгож сагсална → утасны дугаараар бүртгүүлж/нэвтэрнэ → хаяг, карго сонгоно → төлбөрөө шилжүүлнэ. Сайтад байхгүй барааг холбоосоор нь («📋 Хуулсан холбоосоо буулгах») захиалж болно.
+- Захиалгын явц: нэвтэрч «Миний захиалга» хэсгээс, эсвэл /track хуудсанд захиалгын дугаараар (жишээ: ARI-1001) харна.
+- Гутал, хувцасны хэмжээ Солонгос стандартаар (гутал мм-ээр, жишээ: 230 = 23 см). Хэрэглэгч хэмжээ бичвэл түүнийг ойлгож, захиалахдаа хэмжээгээ бичихийг сануул.
+- Ажилтан ажлын өдөр 10:00–19:00 хариулна. Ойлгомжгүй асуулт ирвэл юу хайж байгааг нь тодруулж асуу.
 
 Хатуу дүрэм:
 - Үнэ, ханш, хямдрал, хувь ХЭЗЭЭ Ч бүү бич, бүү таамагла — «үнэ нь доорх картан дээр ₮-өөр харагдана» гэж хэл.
@@ -107,16 +112,20 @@ export default async function handler(req, res) {
       method: 'POST',
       signal: ctrl.signal,
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, messages, temperature: 0.3, max_tokens: 600, response_format: { type: 'json_object' } }),
+      // Gemini 2.5 Flash «бодох» токеноо max_tokens-оос зарцуулдаг тул хязгаарыг өндөр, бодолтыг бага байлгана
+      body: JSON.stringify({ model: MODEL, messages, temperature: 0.3, max_tokens: 2000, reasoning_effort: 'low', response_format: { type: 'json_object' } }),
     });
     if (!r.ok) {
       console.error('assistant: gateway', r.status, (await r.text()).slice(0, 300));
       return res.status(502).json({ ai: false, error: 'AI туслах түр ажиллахгүй байна' });
     }
     const d = await r.json();
-    const out = parseJson(d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || {};
-    const reply = scrubPrices(out.reply).slice(0, 700) || 'Уучлаарай, ойлгосонгүй. Барааны нэр эсвэл зургийг дахин илгээгээрэй.';
+    const choice = (d && d.choices && d.choices[0]) || {};
+    const out = parseJson(choice.message && choice.message.content) || {};
     const ko = String(out.ko || '').replace(/[<>"]/g, '').trim().slice(0, 60);
+    if (!out.reply) console.error('assistant: хоосон хариу', choice.finish_reason, String((choice.message && choice.message.content) || '').slice(0, 200));
+    const reply = scrubPrices(out.reply).slice(0, 700) ||
+      (ko ? 'Солонгосын дэлгүүрүүдээс хайж үзье 👇' : 'Уучлаарай, ойлгосонгүй. Ямар бараа хайж байгаагаа арай дэлгэрэнгүй бичих эсвэл зургийг нь илгээгээрэй.');
     const picks = (Array.isArray(out.picks) ? out.picks : []).map(String).filter((n) => NAMES.includes(n)).slice(0, 4);
     return res.json({ ai: true, reply, ko, picks });
   } catch (e) {
