@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D санаа · Захиалгын 3D замнал · АриШоп</title>
+<style>
+  :root { --red:#E0473F; --gold:#F2C46B; --ink:#f3ede6; --mute:rgba(243,237,230,.72); --bg:#0b0d12; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  canvas#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: pan-y; }
+  .tag { position: fixed; top: 12px; left: 16px; z-index: 4; font-size: 11px; letter-spacing: .08em; color: var(--mute); }
+  .tag b { color: var(--ink); letter-spacing: 0; font-size: 15px; margin-right: 6px; }
+  .note { position: fixed; left: 16px; top: 31px; z-index: 4; font-size: 10px; color: rgba(243,237,230,.45); max-width: 86vw; }
+  .bar { position: fixed; left: 0; top: 0; height: 3px; background: var(--red); z-index: 5; width: 0; }
+  /* захиалгын төлөвийн шат */
+  .steps { position: fixed; left: 16px; right: 16px; top: 54px; z-index: 4; max-width: 460px; }
+  .rail { position: relative; display: flex; justify-content: space-between; align-items: center; }
+  .rail::before { content: ""; position: absolute; left: 11px; right: 11px; top: 50%; height: 2px; background: rgba(243,237,230,.18); transform: translateY(-50%); }
+  .rail .fill { position: absolute; left: 11px; top: 50%; height: 2px; background: var(--gold); transform: translateY(-50%); width: 0; }
+  .rail button { position: relative; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(243,237,230,.3); background: var(--bg); color: var(--mute); font: 700 10px system-ui, sans-serif; padding: 0; cursor: pointer; transition: background .3s, border-color .3s, color .3s; }
+  .rail button.done { background: var(--gold); border-color: var(--gold); color: #1a1408; }
+  .rail button.cur { box-shadow: 0 0 0 5px rgba(242,196,107,.22); }
+  .stname { margin-top: 7px; font-size: 12px; font-weight: 700; color: var(--gold); min-height: 1.2em; }
+  main { position: relative; z-index: 2; pointer-events: none; }
+  section { height: 115vh; }
+  .shade { position: fixed; left: 0; right: 0; bottom: 0; height: 40vh; background: linear-gradient(rgba(11,13,18,0), rgba(11,13,18,.94) 42%); pointer-events: none; z-index: 1; }
+  .topshade { position: fixed; left: 0; right: 0; top: 0; height: 110px; background: linear-gradient(rgba(11,13,18,.9), rgba(11,13,18,0)); pointer-events: none; z-index: 1; }
+  .card { position: fixed; left: 22px; right: 22px; bottom: 5.5vh; z-index: 3; max-width: 440px; opacity: 0; transform: translateY(14px); transition: opacity .45s, transform .45s; pointer-events: none; }
+  .card.on { opacity: 1; transform: none; }
+  .card.on .cta { pointer-events: auto; }
+  .num { font-size: 12px; font-weight: 800; color: var(--gold); letter-spacing: .14em; }
+  h2 { margin: 6px 0 8px; font-size: clamp(26px, 7.6vw, 48px); line-height: 1.05; font-weight: 900; letter-spacing: -.02em; }
+  p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--mute); }
+  .cta { display: inline-block; margin-top: 14px; padding: 14px 22px; border-radius: 999px; background: var(--red); color: #fff; font-weight: 800; text-decoration: none; }
+  .lbl { position: fixed; z-index: 2; left: 0; top: 0; font-size: 12px; font-weight: 800; letter-spacing: .02em; padding: 4px 9px; border-radius: 999px; background: rgba(11,13,18,.72); border: 1px solid rgba(242,196,107,.45); white-space: nowrap; pointer-events: none; transition: opacity .25s; }
+  .hint { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 4; font-size: 12px; color: var(--mute); transition: opacity .4s; white-space: nowrap; }
+  @media (min-aspect-ratio: 1/1) {
+    .card { left: 6vw; right: auto; bottom: auto; top: 54%; transform: translateY(-50%); max-width: 380px; }
+    .card:not(.on) { transform: translateY(calc(-50% + 14px)); }
+    .shade { top: 0; bottom: 0; right: auto; width: 46vw; height: auto; background: linear-gradient(90deg, rgba(11,13,18,.92) 45%, rgba(11,13,18,0)); }
+    .steps { left: 6vw; }
+  }
+  @media (prefers-reduced-motion: reduce) { .card, .rail button, .lbl { transition: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="bar" id="bar"></div>
+<div class="topshade"></div>
+<div class="tag"><b>АриШоп</b>3D САНАА · 2026-12-12</div>
+<div class="note">Демо · жинхэнэ хуудсанд таны захиалгын төлөвөөр ажиллана</div>
+<div class="steps"><div class="rail" id="rail"><div class="fill" id="fill"></div></div><div class="stname" id="stname"></div></div>
+<div class="shade"></div>
+<div class="lbl" id="lblA">Сөүл</div>
+<div class="lbl" id="lblB">Улаанбаатар</div>
+
+<div class="card" data-i="0"><div class="num">01 · ЗАХИАЛГА АВСАН</div><h2>Захиалга тань бүртгэгдлээ</h2><p>Coupang зэрэг дэлгүүрийн барааны холбоосоо илгээхэд Улаанбаатараас захиалга «асна».</p></div>
+<div class="card" data-i="1"><div class="num">02 · ТӨЛБӨР БАТАЛГААЖСАН</div><h2>Төлбөр баталгаажлаа</h2><p>Баталгаажмагц захиалга тань Сөүл рүү дамжина.</p></div>
+<div class="card" data-i="2"><div class="num">03 · СОЛОНГОСТ ХУДАЛДАЖ АВСАН</div><h2>Сөүлд бараагаа авлаа</h2><p>Бараа тань Солонгост худалдаж авагдаж, хайрцаглагдана.</p></div>
+<div class="card" data-i="3"><div class="num">04 · МОНГОЛ РУУ ИЛГЭЭСЭН</div><h2>Илгээмж замдаа</h2><p>Сөүлээс Улаанбаатар руу. Захиалгаас хүргэлт хүртэл ихэвчлэн 7–14 хоног.</p></div>
+<div class="card" data-i="4"><div class="num">05 · УЛААНБААТАРТ ИРСЭН</div><h2>Улаанбаатарт ирлээ</h2><p>Илгээмж тань хотод ирж, хүлээлгэн өгөхөд бэлэн боллоо.</p></div>
+<div class="card" data-i="5"><div class="num">06 · ХҮЛЭЭЛГЭН ӨГСӨН</div><h2>Бараа тань гарт тань</h2><p>Захиалга бүрийн замыг 3D-ээр хянаарай.</p><a class="cta" href="https://arishopkorea.vercel.app/track.html">Захиалгаа хянах</a></div>
+
+<main id="main"><section></section><section></section><section></section><section></section><section></section><section></section></main>
+<div class="hint" id="hint">↓ доош гүйлгэ · дээрх 1–6 дээр дарж болно</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const STATUSES = ['Захиалга авсан','Төлбөр баталгаажсан','Солонгост худалдаж авсан','Монгол руу илгээсэн','Улаанбаатарт ирсэн','Хүлээлгэн өгсөн']; // api/orders.js-тэй ижил
+const GARMENT = 'https://arishopkorea.vercel.app/garments/c463b0b7eb6f.png'; // Ханбог оффис даашинз
+const D2R = Math.PI / 180;
+const SEOUL = { lat: 37.57, lon: 126.98 }, UB = { lat: 47.92, lon: 106.92 };
+
+// ---------- renderer / scene ----------
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0d12);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 50);
+scene.add(new THREE.HemisphereLight(0xfff3e6, 0x202838, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2, 3, 4); scene.add(sun);
+
+const globe = new THREE.Group(); scene.add(globe);
+const v3 = (lat, lon, r = 1) => { const a = lat * D2R, b = lon * D2R; return new THREE.Vector3(Math.cos(a) * Math.sin(b) * r, Math.sin(a) * r, Math.cos(a) * Math.cos(b) * r); };
+const pA = v3(SEOUL.lat, SEOUL.lon), pB = v3(UB.lat, UB.lon);
+
+// бөмбөрцгийн суурь (харанхуй, ирмэгээр гэрэлтэнэ)
+globe.add(new THREE.Mesh(new THREE.SphereGeometry(0.992, 96, 64), new THREE.ShaderMaterial({
+  vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.-max(dot(vN,vV),0.),3.); gl_FragColor = vec4(mix(vec3(.055,.065,.09), vec3(.35,.28,.22), f), 1.); }`
+})));
+// агаар мандлын туяа
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.14, 64, 48), new THREE.ShaderMaterial({
+  side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `varying vec3 vN; varying vec3 vV; void main(){ float f = pow(max(dot(vN,vV),0.), 2.6); gl_FragColor = vec4(vec3(.95,.72,.42)*f*.55, f); }`
+})));
+
+// ---------- газрын цэгүүд (Natural Earth 1:50m-ээс урьдчилан тооцсон, Фибоначчийн тор N=30000) ----------
+const DOTS = 'cw0FDQMNBQMFBQMFAwUIBQUDBQMFBQMNBQMFBQMBAgcDBQMFCAgFCAMCBQMFAwIDCAgCAwUDAQEDCAgCAwUDAQEDAQQDCAEBCwEFAgIDCAEBCAMBAwICAQkDAQwBAwEDAQwBBwUIAQELAQUCCgMBCQMBBwEBBwEDAQQDAQwBAQcBAwEEAQIBAQQDAQMBBwEBAwEEAwEBBAMBAwEDAQMBAQQHAQEHBAEEAQIBAQQDBAEDAQMBAQQDAQMBBQMEAQMBAQIBAQQDAQMBAwECAgEDAQMBAwEDAgMEAQMBBAEBAwMEAQMBAgIBAwEDAQMBAQEBAgECAQMBAQIBAgIBBAMEAQMCAQIDAQEBAgQBAQEBAgECAQMBAQIBAQECAQEDAwEDAQIBAwIBAgEBAQIDAgEBAQIBAgEDAQEBAQECAgIBAQEBAgEBAgEBAQECAQIDAQEBAgIBAgIBAgECAQECAQEBAQEBAQICAQEBAQICAQICAQIBAgECAQEBAgEBAQIBAQEBAQECAQEDAQEBAwIDAQEBAgEBAQIBAQECAQIBAQIBAQEBAQEBAgEBAQEBAQICAwEBAQIBAgECAQEBAgIBAgEBAQEBAQIBAQMBAQEBAgIBAQEBAQECAgMBAQECAQIBAQECAQEBAQEBAgECAQEBAgIDAQEBAQEBAgEBAQEBAQICAQEBAQEBAgECAQEBAgEBAQIBAgECAQEBAgIBAgEBAQIBAgEBAwEBAQEBAQEBAQEBAQEBAgEBAwEBAQIBAgEBAQEBAQIBAQECAQEBAgECAQEBAgEBAQEBAQEBAQIBAQECAgMBAgIBAgEBAgEBAgEBAQEBAQEBAgECAQEDAQEBAQEBAgEBAQEBAQICAwEBAQIBAgEBAwEBAQEBAQEBAQEBAQEBAgIDAQICAQIBAQIBAQICAQIBAQECAQICAwEBAQEBAQIBAQEBAQECAgMBAQECAQIBAQMBAQECAQIBAQECAQIBAQECAQICAQIBAQEBAQECAgECAQEBAgECAgMBAQEBAQECAQEBAQEBAgEBAwEBAQIBAgEBAwEBAQIBAgEBAQIBAgIDAQIBAQECAQEBAQEBAgIBAgEBAwECAgMBAQECAQIBAQECAQICAwECAgECAQECAQEBAQEBAQIBAQECAQICAwEBAQIBAgEBAgEBAgIBAgEBAQIBAgIDAQEBAQEBAgEBAQIBAgIDAQQBAgEBAgEBAQECAQIBAQECAQICAwEBAQEBAQIBAQECAQICAwEBAwMBAQIBAQEBAQEBAgEBAQIBAgIDAQEBAgECAQEDAQICAQIBAQECAQICAwEBAQEBAQIBAQECAQICAwEDAQECAQECAQEBAQEBAQIBBAECAgMBAQECAQIBAQMBAgIDAQQDAgMBAQEBAQECAQEDAQICAwEEAQIBAQMBAgIDAQEDAwIDAQECAQECAQEDAQICAwEEAwEBAwEBAgEBAgEBAwMCAwEBAwMBAQMBBAMBAQECAwIDAQECAQMBAQMDAgMBAwEDAQEDAQECAQMBAQMDAgMBAQIBAQIBAQMDAgMBAgIDAQEDAQMBAwEBAwMCAwEDAQMBAQMBBAMBAQECAwIDAQECAQECAQEDAwIDAQIBAQMBAQMBAwEDAQEDAgECAwEBAgEBAgEBAwUDAQICAwEBAwEDAQECAQEDAwIDAQIBAQMBAQMBBAMBAQMCAQEBAwEBAgEDAQEDBQMBAQEBAQMBAQMBAQIBAwEBAwIBAQEDAQMBAwEBAwUDAQEDAwEBAwEBAgEDAQEDBQMBAgEBAwEBAwEEAwEBAwIBAQEDAQMBAwEBAwUDAQEBAQEDAQEDAQECAQMBAQMCAQEBAwECAQEDAQEDBQMBAQIBAgEBAQMBAwEDAQEDBAEDAQEBAQEDAQEDAQECAQMBAQMDAQEDAQMBAwEBAwUDAQECAQIBAQEDAQMBAwEBAwICAQMBAQEBAQMBAQMEAQMBAQIBAwEBAwEDAQMBAQMDAQEDAQEBAQEDAQEDAQECAQMBAQMCAQEBAwEBAgEDAQEDAQICAwEBAwIBAQEDAQECAQMBAQMDAQEDAQEBAQEDAQEDAgIBAwEBAgEDAQEDAQECAQMBAQMEAQMBAQIBAgEBAQMBAQIBAwEBAwIBAQEDAQEBAQEDAQEDAgIBAwEBAgEDAQEDAQECAQMBAQMCAQEBAwEBAgEDAQEDAgIBAwEBAwIBAQEDAQECAQMBAQMCAQIDAQECAQIBAQEDAQECAQMBAQMCAQEBAwEBAQEBAwEBAwICAQMBAQIBAgEBAQMBAQIBAwEBAwMBAQMBAQIBAgEBAQMBAQIBAwEBAwIBAQEDAQECAQMBAQMCAQEBAwEBAgEDAQEDAQECAQMBAQMCAQEBAwEBAgEDAQEDAgIBAwEBAgECAQEBAwEBAgEDAQEDAgIBAwEBAgEDAQEDAQECAQMBAQMDAQEDAQECAQMBAQMCAgEDAQEDAwEBAwEBAgEDAQEDAgEBAQMBAQMDAQEDAgIBAwEBAwMBAQMBAQIBAwEBAwIBAQEDAQEDAwEBAwICAQMBAQMCAQEBAwEBAwMBAQMCAgEDAQECAQMBAQMBAQIBAwEBAwICAQMBAQMDAQEDAgIBAwEBAgEDAQEDAQECAQMBAQMCAgEDAQEDAwEBAwEBAgEDAQEDAgEBAQMBAQMDAQEDAgIBAwEBAgECAQEBAwEBAgEDAQEDAgIBAwEBAwMBAQMCAgEDAQEDAgEBAQMBAQIBAwEBAwICAQMBAQIBAwEBAwICAQMBAQMCAgEDAQEDAwEBAwICAQMBAQIBAgEBAQMBAQIBAwEBAwICAQMBAQMDAQEDAgIBAwEBAwIBAQEDAQEDAwEBAwICAQMBAQMDAQEDAQECAQMBAQMCAgEDAQEDAwEBAwICAQMBAQMCAQEEAQECAQMBAQMCAgEDAQEDAwEBAwEBAgEDAQEDAgIBAwEBAwMBAQMCAgEDAQEDAwEEAQECAQMBBAIBAQEDAQEDAwEBAwICAQMBAQMCAQEEAQECAQMBAQMCAgEDAQEDAwEBAwEBAgEDAQQCAgEDAQECAQMBAQMCAgEDAQQDAQQBAQIBAwEBAwICAQMBAQMDAQEDBAEDAQEDAgIBAwEBAwMBAQMCAgEDAQEDAwEEAQECAQMBBAICAQMBAQMDAQEDAgIBAwEEAgIBAwEBAwMBAQMCAgEDAQEDAwEEAQMBAwEEAgIBAwEBAwMBAQMCAgEDAQQDAQQBAQMDAQQCAQEBAwEBAwMBAQMEAQMBBAICAQMBAQMDAQEDAgIBAwEBAwMBBAEBAwMBBAICAQMBAQMDAQEDAgIBAwEEAgIEAQEDAwEEAgEBAQMBAQMCAQEBAwEDAQMBBAICAQMBAQMDAQEDBAEDAQQCAQEEAQEDAwEEAwEBAwEBAwIBAQEDAgIBAwEEAgIBAwEBAwMBBAQBAwEBAwICAQMBBAMBBAIBAQEDAQEDAwEBAwQBAwEEAgIEAQQDAQQDAQEDAQEDAgIBAwEBAgEDAQQCAgEDAQEDAwEEBAEDAQQCAgQBBAMBBAQBAwEBAwIBAQEDBAEDAQQCAgQBBAMBBAQBAwEBAwICAQMBAQMDAQEDAgIBAwEBAwMBAQMEAQMBBAICBAEEAwEEBAEDAQEDAgIBAwUDAQEDAgIEAQEDAwEBAwQBAwEEAgIBAwEBAwMBAQMDAQEDAQEDAwEBAwQBAwEBAwICBAEEAwEBAwQBAwEEAgIBAwEEAwEBAwQBAwEBAwMBAQMCAgEDAQEDAgIBAwEBAwQBAwIBAQEDAQQCAgEDBQMBAQMCAgQBBAQBAwQBAwEBAwICAQMBBAQBAwQBAwEBAwMBAQMEAQMBAQMCAgQBBAQBAwQBAwEEAgIBAwUEAQMEBAEEAwEBAwQBAwEBAwICAQMBBAQBAwMBAQMBAQMCAgEDBQMBAQMCAgQBBAQBAwQBAwEBAwICAQMFBAEDBAEDAQQDAQEDBAEDAQEDAgIEAQQEAQMEAQMBBAICAQMFAwEBAwQEAQQEAQMEAQMBAQMCAgEDAgMEAQMDAQEDAQEDAwEBAwUDAQEDAgIEAQQEAQMEAQMBBAICAQMFAwEBAwMBBAEEBAEDBAEDAQEDAgIBAwEEAwEBAwQBAwEEAwEBAwUDAQEDBAQBBAQBAwICAQMBBAICAQMFAwEEAgEBAQMBBAMBAQMCAwMBAQMEAQMBBAQBAwICAQMBBAQBAwUDAQEDAgEBAQMBBAQBAwICAQMBBAQBAwUEBAIBAQEDAQQDAQEDBQMBBAQBAwEEBAEDAgIBAwEEBAEDBQMBBAIBAQEDAQQDAQEDAgMDAQQDAQEDAQQEAQMCAgEDAQQEAQMFAwEEAgEBAQMBBAQBAwICAQMBBAIBAQEDBQQEAgIBAwEEAwEBAwIDAwEEAgIBAwEEBAEDAgIBAwEEBAEDBQMBBAICAQMBBAQBAwIDAwEEAgIBAwUEAQMCAgEDAQQEAQMFAwEEAgIBAwUEAQMCAwMBBAICAQMFAwEEAgIBAwEEBAEDAgMDAQQCAgEDBQQBAwICAQMBBAIBAQEDBQMBBAICAQMBBAQBAwIDAwEEAgEBAQMFAwEBAwICAQMBBAQBAwIDAwEEAgIBAwUEAQMCAwMBBAIBAQEDAgMDAQQCAgEDAQEDBAEDAgMDAQQCAgEDBQQBAwICAQMBBAICAQMCAwMBBAICAQMFBAEDAgMDAQQCAgEDAgMDAQQCAgEDAQEDBAEDAgMDAQQCAgEDBQQBAwIDAwEEAgEBAQMCAwMBBAICAQMCAwQBAwIDAwEEAgIBAwUDAQEDAgIBAwIDAgIBAwIDAwEBAwICAQMFBAEDAgMDAQEDAgIBAwIDAwEBAwICAQMBAQMEAQMCAwMBAQMCAgEDAgMEAQMCAwMBAQMCAgEDAgMDAQEDAgIBAwIDBAEDAgMDAQEDAgIBAwIDAwEBAwICAQMBAQMEAQMCAwMBAQMCAwMCAwQBAwIDAwEBAwICAQMCAwMBAQMCAwMCAwQBAwIDAwEBAwIGAgMDAQEDAgMDAgMCAwMCAwMBAQMCAwMCAwQBAwIDAwEBAwICAQMCAwMBAQMCAgEDAgMEAQMCAwMBAQMCBgIDBAEDAgMDAgMCAwMCAwMBAQMCAwMCAwQBAwIDAwEBAwIDAwIDAwEBAwICAQMCAwIDAwIDAwEBAwIGAgMCAgEDAgMDAQEDAgMDAgMDAQEDAgMDAgMCAwMCAwMBAQMCBgIDBAEDAgIBAwEBAwIDAwIDAwEBAwIDAwIDAgIBAwIDAwEBAwIDAwIDAwEEAgMDAgMCAwMCAwMBAQMCBgIDBAEDAgMDAgMCAwMCAwMBAQMCAwMCAwIDAwIDAwEBAwIDAwIDBAEDAgIEAQEDAgMDAgMDAQEDAgYCAwQBAwIDAwIDAgMDAgMDAQQCBgIDAgMDAgMDAQEDAgMDAgMEAQMCAgEDAgMCAwMCAwMBAQMCBgIDAgIBAwIDAwIDAgMDAgMEBAIGAgMCAwMCAwMBAQMCBgIDAgIBAwIDAwEBAwIDAwIDAwEBAwIGAgMCAwMCAwMBAQMCAwMCAwQEAgIEAgMCAwMCBgEBAwIGAgMCAgEDAgYCAwIDAwIDBAEDAgYCAwIDAwIGAQEDAgMDAgMEAQMCBgIDAgMDAgYBAQMCBgIDAgMDAgYCAwIDAwIDAwEEAgMDAgMCAwMCBgEBAwIDAwIDAgIBAwIGAgMCAwMCBwEDAgMDAgMCAwMCBgIDAgMDAgMCAgQCAwMCAwIDAwIGAQEDAgMDAgMCAwMCBgEBAwIDAwIHAQMCAwMCAwIDAwIGAgMCAwMCAwICBAIDAwIDAgMDAgcBAwIDAwIDAgMDAggDAgMDAgYBBAICAQMCAwIDAwIIAwIDAwIDAgIBAwIDAwIDAgMDAgcBAwICAQMCAwIDAwIIAwIDAwIDAgIEAgIBAwIDAgMDAgcBAwIDAwIDAgMDAgYCAwIDAwIHAQMCAwMCAwIDAwIIAwIDAwIDAgIGAgEDAgMCAwMCBwEDAgMDAgMCAwMCCAMCAgEDAgUCAQUDBQMCAwMCCAMCAwMCBQIBBQIGAwICAQMCBwEFAwUDAgMDAggDAgIBAwIFAgYDAwIDAgMDAgcBAwIDAwIDAgMDAgIGAwICAQMCBwEFAwUDAgMDAggDAgMDAgUCBggDAgMDAgcBBQMFAwIDAwIIAwICAQMCBQIBBQMDAgMCAwMCAgUBAwIDAwIFAgYIAwICAQMCBwEFAwUDAgMDAggDAgMDAgUCBggDAgMDAgIFAQUDBQMCAgYIAwICAQMCAgUBBQMDAgMCAwMCCAMCAwMCBQIGCAMCAgEDAgIFAQUDBQMCAgEDAggDAgMDAgUCAQUIAwICAQMCCAUDAwIFAgYCBgMCAgEDAgYCBQgDAgIBAwIIBQMDAgUCAQUIAwICAQMCCAUDAwIDAgIGCAMCAgEDAgUBAQEFCAMCAgEFCAUDAwIFAgYFAwMCAgEDAggFCAMCAgEDAggFAwMCBQIBBQgDAgIBAwIIBQYCBQIGCAMCAgEDAgUBAgUIAwICAQUIBQMDAgUDBQgDAgIBAwIIBQYCAwICBAIIBQMDAgUDBQgDAgIBBQgFAgQCBQMFCAUCAQMCBgIFBgIDAgMFCAUCAQMCBQMFCAMCAgEDAggFAgQCBQgFAwUCAQMCBQECBQgDAgMFCAUCBAIFAwUIAwICAQMCCAUGAgMCCAgFAgQCBQMFCAMCAwUIBQIEAgUDBQgFAgEDAgYCBQYCAwIDBQgFAgQCBQECBQgDAgMDAggFBgIFAwUIBQIEAgUBAgUIAwIDBQgFAgQCBQMFCAMCBgIIBQYCAwIICAUCBAIFAwUIAwIICAUCBAIFAwUIBQgFAQIFBgIDAggIBQIEAgUDBQgDAgYCCAUGAgUDBQgFCAUDBQgDAggIBQIEAgUBAgUIBQgIBQYCAwIDBQgFAwMCBQMFCAMCCAgFBgIFAwUIBQMFAgYFCAMCCAIGBQIEAgUDBQgDAgMFAgYFBgICAwMFAgYFAwUCBgUIAwIDBQIGBQIEAgIDAwUIBQMFAgYFCAIDAwUCBgUIAgMDBQgDAgMDAgIGBQIGAgMDBQIGBQMFAgYFCAMCAwUCBgUGAgIDAwUIAwIDBQIGBQgCAwMFAgYFAwUCBgUIBQMDAgIGBQgCAwECBQIGBQMFAgYFAgYFAwUCBgUIAgMDBQgFAwMCAgYFAgYCAwMFAgYFAwUCBgUIAgMDBQIGBQgCAwECBQIGAwIDBQIGBQgCAwMFAgYFCAIGBQgCAwMFAgYFCAIDAQIFAgYDAgMFAgYFCAIDAwUCBgUIAgQCBQgDAgMDAgIGBQgCAwMFAgYFCAIGBQgCAwMFAgYFCAIGBQIGAwIDAwICBg0CAwMFAgQCBQgCBgUIAgMDBQIGDQIGBQIGAgMGAgIGDQIDAwUCBAINAgYFAgYCAwMFAgYNAgMDAwICBAICAwgCBgUIAgMDBQIEAg0CBgUCBgIJAgIGDQIDAwMCAgQCAgsCBgUIAgYFAgYNAgYFAgQCAgkCAgYNAgYDAgIGAgsCBgcGAgsCBg0CBgUCBAICCwIGDQIGBQIGDQIGBwQCAgkCAgYNAgYDAgIEAgILAgYNAgsCBg0CBgUCBAICCQICBg0CBgMCAgYCCwIGBwQCAgsCBg0CBgUCBAICCwIGBwQCAgkCAgYNAgYHBAICCwIGDQIGBQICAgICCwIGBwQCAgkCAgYNAgYFAgQCAgkCAgYNAgsCBgILAgYHBAICCQICBgsCAgsCBAICCQICBAIHBAICCQICBg0CBAIFAgQCAgkCAgQCBwQCAgsCBgILAgYHBAICCQICBg0CCwIEAgILAgYHBAICCwIGAgsCBgUCBAICCQICBgcEAgILAgQCAgsCBgcEAgIEBQICBgILAgsCBAICBAUCAgQCAgUEAgIEBwIGAgsCBgcEAgIEBQICBAINAgsCBAICCQICBgIFBAICBAcCBAICCwILAgQCAgkCAgYCBQQCAgQHAgYCBAUCAgYHBAICBAcCBAICCwILAgQCAgkCAgYCBQQCAgsCBgIEBwIIBQQCAgQFAgIEAgILAgsCBgIEBQICBgIFBAICBAcCBAICBAUCAggFBAICCQICBgIFBgIIAwIGAgQFAgIIBQYCCwIEAgIEBwIIAwIGAgQFAgIGAgUGAgsCBgIEBwIIBQQCAgQHAgQCAgQBBgIIAwIGAgQFAgIIBQYCCwEBBgIEBwIIBQYCCQICBgIEAQYCCAMCBgIEBwIIBQYCCwIGAgQBBgIIBQYCCQICCAQBBgIIAwIEAgIEBwIIBQYCCwIEAgIEAQYCCAMBAQYCCQICCAQBBgIIAwIGAgQHAggFBgILAggEAQYCCAMCBgIEBQICCAQBBgIEBAMCBgIEAQYCCAUGAgsCCAQBBgIIAwIGAgQFAgIIBQQCAgsCBgIEAQQCAggDAgYCCwIIBAEGAggDAgYCBAUCAggFBgILAgYCBAEEAgIIAwIGAgQHAggEAQYCCAMCBgIEBwIIBQYCBAcCCAUEAgIIAwIGAgQHAggFBgILAgQCAgUGAggDAgQCAgsCBAQEAQYCCAMCBAICBAcCCAUEAgILAggFBgIIAwIGAgsCCAQBBgILAgYCCwIIBAEGAgsCCAUGAggDAgYCCwIIBAEGAgsCBAICCwIIAwIGAgsCCAUGAgsCBgILAggEAQYCCwIGAgUGAggDAgYCCwIIBQYCCwIGAgsCCAUGAgsCCAUGAgsCBgILAggFBgILAgYCCwIEBAMCBgILAggFBgILAgYCBAcCCAUGAgsCCAUGAgQHAgYCCwIIBQYCCwIGAgsCBAQDAgYCCwIIBQYCBAIFAgYCBAcCCAUGAgsCBgILAgQHAgYCCwIIBQYCBAcCBgIEBwIEBAMCBgILAggLAgQCBQIGAgsCCAUGAgsCBgILAgQHAgYCCwIEBAUGAgQCBQIGAgQHAgQEAwIGAgsCBgILAgQCBQIGAgsCCAUGAgsCBgIEBwIEBwIGAgsCBAQLAgQCBQIGAgQHAgQEBQYCCwIGAgQHAgQCBQIGAgsCBAQFBgIEAgUCBgIEBwIEBAMCBgILAgQECwIEAgUCBgILAgQEBQYCBAcCBgIEBwIEAgUCBgILAgQDAQsCBAIFAgYCBAcCBAICAwgCBAcCBAQEBwIEAgUCBgILAgQECwIEBwIEAgIEBwIEAgUCBgIEBwIEBAsCBAIFAgYCBAcCBAICCwIEBwIEBAQHAgQCBQIGAgQHAgQECwIEBwIEBAQHAgQCAgMIAgQHAgQEBAcCBAIFAgYCBAcCBAQLAgQHAgQEBAcCBAIFCAIEBwIEBAsCBAcCBAQEBwIEAgILAgQHAgQEBAcCBAIFAgYCBAcCBAQLAgQHAgQEBAcCBAIFCAIEBwIEBAQHAgQCBQIEBAQHAgQECwIEBwIEBAQHAgQCBQYCAgQHAgQEBAcCBAcCBAQEBwIEAg0CBAcCBAQEBwIEAgUCBAQEAgUCBAQEBwIEBwIEBAQHAgQCCwICBAcCBAQEBwIEBwIEBAQHAgQCBgUCAgQHAgQEBAcCBAIFBgICBAcCBAQEBQICBAcCBAQEBwIEAgsCAgQHAgQEBAcCBAcCBAQEBwIEAgYFAgIEBwIEBAQHAgQCCwICBAcCBAQEBQICBAcCBAQEBwIEAgYFAgIEBwIEBAQHAgQCBQIEAgIEBwIECAUCAgQHAgQEBAcCBAIGBQICBAcCBAgFAgIEBwIEBAQHAgQCBgUCAgQHAgQIBwIEAgYBBAICBAcCBAgFAgIEBwIEBAQHAgQCBgUCAgQHAgQIBwIEBwIEBAQHAgQIBQICBAcCBAgHAgQIBQQEBwIECAUCAgQHAgQIBwIECAUCAgQHAgQIBwIECAEEBAQHAgQIBQICBAcCBAgHAgQIBQQEBwIECAcCBAcCBAQEBwIECAUCAgQHAgQIBwIECAEEBAQHAgQIBQICBAcCBAgHAgQIBQICBAcCBAgHAgQIAQQEBAcCBAgFAgIEBwIECAcCBAgFBAQHAgQIBwIEBwIECAcCBAgFAgIEBwIECAcCBAgBBAQEBwIECAUCAgQHAgQIBwIECAUEBAcCBAgHAgQIAQQIBwIECAUCAgQHAgQIBwIECAEEBAQHAgQIBwIECQQIBwIECAUEBAcCBAgHAgQIAQQIBwIECAUCAgQHAgQIBwIECAUEBAcCBAgHAgQJBAgHAgQIBQQEBwIECAcCBAgBBAgHAgQIBwIECQQIBwIMBQQEBwIECAcCBAkECAcCBAgFBAQHAgQIBwIMAQQIBwIMCQ0ECAcCDAUEBAcCBAgHAg0ECAcCDAkECQQIBwIMBQgHAgwJDQQIBwIMBQQEBwIMCQ0ECAcCDAkNDAkMBQ8CDBYMCQwWDAkNDAkMFgcFCQwWDAkNDAkMFgwJDRUMCQ0MCQwWDAkNFQwWDAkMARUMCQ0VDBYHBQkNFQcFFhUiBxsVIgcbFSI3BxsVIiIVIhUiBxshFgcwIgcaFjciBxoWIgcaFjciBzAiBzAiBw4iNyIHMCIHMDciNzciNyIVIjciNyI3NyI3WTdMDVnHAYsBBZAB';
+const dotPos = [];
+{
+  const bin = atob(DOTS), N = 30000, ga = Math.PI * (3 - Math.sqrt(5));
+  let i = 0, k = 0;
+  while (k < bin.length) {
+    let d = 0, sh = 0, c;
+    do { c = bin.charCodeAt(k++); d |= (c & 127) << sh; sh += 7; } while (c & 128);
+    i += d;
+    const y = 1 - (i + .5) / N * 2, th = ga * i, lat = Math.asin(y), lon = Math.atan2(Math.sin(th), Math.cos(th));
+    dotPos.push(Math.cos(lat) * Math.sin(lon), y, Math.cos(lat) * Math.cos(lon));
+  }
+}
+const dotGeo = new THREE.BufferGeometry();
+dotGeo.setAttribute('position', new THREE.Float32BufferAttribute(dotPos, 3));
+const dotMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { uA: { value: pA }, uB: { value: pB }, uPx: { value: renderer.getPixelRatio() }, uH: { value: 860 } },
+  vertexShader: `uniform vec3 uA; uniform vec3 uB; uniform float uPx; uniform float uH; varying float vHi;
+    void main(){ vec4 mv = modelViewMatrix*vec4(position,1.); float hi = max(smoothstep(.16,.0,distance(position,uA)), smoothstep(.2,.0,distance(position,uB))); vHi = hi;
+      gl_PointSize = (0.0072 + hi*.0024) * uH * uPx / -mv.z * 1.6; gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `varying float vHi; void main(){ vec2 c = gl_PointCoord-.5; float r = length(c); if(r>.5) discard;
+    vec3 col = mix(vec3(.8,.7,.6), vec3(1.,.8,.45), vHi); gl_FragColor = vec4(col, smoothstep(.5,.32,r)*(.75+vHi*.25)); }`
+});
+globe.add(new THREE.Points(dotGeo, dotMat));
+
+// ---------- хотын тэмдэг (пульс цагираг) ----------
+function cityRing(p) {
+  const g = new THREE.Group();
+  g.position.copy(p).multiplyScalar(1.002);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), p.clone().normalize());
+  const core = new THREE.Mesh(new THREE.CircleGeometry(0.012, 24), new THREE.MeshBasicMaterial({ color: 0xF2C46B }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.026, 48), new THREE.MeshBasicMaterial({ color: 0xF2C46B, transparent: true }));
+  g.add(core, ring); g.userData.ring = ring; globe.add(g); return g;
+}
+const ringA = cityRing(pA), ringB = cityRing(pB);
+
+// ---------- маршрут (их тойргийн нум) ----------
+const routePts = [];
+for (let i = 0; i <= 120; i++) { const s = i / 120; const p = pA.clone().lerp(pB, s).normalize(); routePts.push(p.multiplyScalar(1 + 0.13 * Math.sin(Math.PI * s))); }
+const curve = new THREE.CatmullRomCurve3(routePts);
+const routeMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { uFrom: { value: 0 }, uTo: { value: 0 }, uTime: { value: 0 }, uCol: { value: new THREE.Color(0xF2C46B) }, uDim: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform float uFrom; uniform float uTo; uniform float uTime; uniform vec3 uCol; uniform float uDim; varying vec2 vUv;
+    void main(){ float u = vUv.x; float on = step(uFrom,u)*step(u,uTo); float dash = .45+.55*step(.45, fract(u*26.-uTime*1.4));
+      float a = max(on*dash, uDim*.35); if(a<.01) discard; gl_FragColor = vec4(uCol, a); }`
+});
+globe.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 160, 0.0045, 8), routeMat));
+
+// ---------- УБ-ын «захиалга асав» гэрлийн багана ----------
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.014, 1, 16, 1, true), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uA: { value: 0 } },
+  vertexShader: `varying float vY; void main(){ vY = position.y+.5; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform float uA; varying float vY; void main(){ gl_FragColor = vec4(vec3(1.,.8,.45), (1.-vY)*uA); }`
+}));
+const beamG = new THREE.Group(); beamG.position.copy(pB); beamG.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pB.clone().normalize());
+beam.position.y = 0.5; beamG.add(beam); globe.add(beamG);
+
+// ---------- баталгааны тэмдэг ✓ (канвас) ----------
+function badgeTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#F2C46B'; g.beginPath(); g.arc(128, 128, 110, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#1a1408'; g.lineWidth = 26; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(76, 132); g.lineTo(114, 170); g.lineTo(182, 96); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: badgeTex(), transparent: true, depthTest: false }));
+badge.renderOrder = 5; globe.add(badge);
+
+// ---------- хайрцаг (илгээмж) ----------
+const box = new THREE.Group();
+const boxMesh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.055), new THREE.MeshStandardMaterial({ color: 0xc48d58, roughness: .85 }));
+boxMesh.position.y = 0.025;
+const tape = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.0525, 0.012), new THREE.MeshStandardMaterial({ color: 0xE0473F, roughness: .5 }));
+tape.position.y = 0.025;
+box.add(boxMesh, tape); globe.add(box);
+const UP = new THREE.Vector3(0, 1, 0), tmpQ = new THREE.Quaternion();
+function placeOn(obj, p, lift = 0) { const n = p.clone().normalize(); obj.position.copy(n).multiplyScalar(p.length() + lift); obj.quaternion.setFromUnitVectors(UP, n); }
+
+// ---------- жинхэнэ бараа (сайтын зураг) ----------
+const garment = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, opacity: 0 }));
+garment.renderOrder = 6; globe.add(garment);
+let gAspect = 394 / 760;
+const loader = new THREE.TextureLoader(); loader.setCrossOrigin('anonymous');
+loader.load(GARMENT, (t) => { t.colorSpace = THREE.SRGBColorSpace; garment.material.map = t; garment.material.needsUpdate = true; gAspect = t.image.width / t.image.height; });
+
+// ---------- туслах ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+// бүлэг бүрийн камерын цэг: [өргөрөг, уртраг, зай]
+const mid = { lat: (SEOUL.lat + UB.lat) / 2 + 1, lon: (SEOUL.lon + UB.lon) / 2 };
+const KEYS = [[UB.lat - 4, UB.lon + 4, 3.5], [UB.lat, UB.lon, 2.75], [SEOUL.lat, SEOUL.lon, 2.6], [mid.lat, mid.lon, 3.0], [UB.lat, UB.lon, 2.7], [UB.lat - 1, UB.lon, 2.25]];
+
+// ---------- хэмжээ / дэлгэц ----------
+let W = 1, H = 1, portrait = true;
+function resize() {
+  W = innerWidth; H = innerHeight; portrait = W / H < 1;
+  renderer.setSize(W, H, false); camera.aspect = W / H;
+  camera.fov = portrait ? 38 : 30;
+  // утсан дээр бөмбөрцгийн «гол цэгийг» дээд 36%-д, том дэлгэцэнд баруун талд
+  if (portrait) camera.setViewOffset(W, H, 0, H * 0.15, W, H); else camera.setViewOffset(W, H, -W * 0.17, 0, W, H);
+  camera.updateProjectionMatrix();
+  dotMat.uniforms.uH.value = H; dotMat.uniforms.uPx.value = renderer.getPixelRatio();
+}
+addEventListener('resize', resize); resize();
+
+// ---------- UI: шат, карт ----------
+const rail = document.getElementById('rail'), fill = document.getElementById('fill'), stname = document.getElementById('stname');
+const cards = [...document.querySelectorAll('.card')];
+const btns = STATUSES.map((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = i + 1; b.setAttribute('aria-label', s); b.onclick = () => goTo(i); rail.appendChild(b); return b; });
+function maxScroll() { return Math.max(1, document.documentElement.scrollHeight - innerHeight); }
+function goTo(i) { scrollTo({ top: maxScroll() * i / 5, behavior: reduce ? 'auto' : 'smooth' }); }
+let curIdx = -1;
+function setIdx(i) {
+  if (i === curIdx) return; curIdx = i;
+  cards.forEach((c, k) => c.classList.toggle('on', k === i));
+  btns.forEach((b, k) => { b.classList.toggle('done', k <= i); b.classList.toggle('cur', k === i); });
+  fill.style.width = `calc(${i / 5} * (100% - 22px))`;
+  stname.textContent = STATUSES[i];
+}
+// ?s=1..6 → тухайн төлөв дээр нээгдэнэ (жинхэнэ хуудсанд /api/orders-ийн төлөвөөр)
+const qs = parseInt(new URLSearchParams(location.search).get('s'), 10);
+
+let tTarget = 0, t = 0;
+function readScroll() { const p = clamp(scrollY / maxScroll()); tTarget = p * 5; document.getElementById('bar').style.width = (p * 100) + '%'; document.getElementById('hint').style.opacity = p > 0.02 ? 0 : 1; }
+addEventListener('scroll', readScroll, { passive: true });
+if (qs >= 1 && qs <= 6) { requestAnimationFrame(() => { scrollTo(0, maxScroll() * (qs - 1) / 5); readScroll(); t = tTarget; }); }
+readScroll(); t = tTarget;
+
+// ---------- шошго ----------
+const lblA = document.getElementById('lblA'), lblB = document.getElementById('lblB');
+const wp = new THREE.Vector3(), nrm = new THREE.Vector3();
+function label(el, p, dx, dy) {
+  wp.copy(p).applyMatrix4(globe.matrixWorld); nrm.copy(wp).normalize();
+  const facing = nrm.dot(camera.position.clone().sub(wp).normalize());
+  wp.project(camera);
+  const x = (wp.x * .5 + .5) * W, y = (-wp.y * .5 + .5) * H;
+  el.style.transform = `translate(${x + dx}px, ${y + dy}px) translate(-50%, -50%)`;
+  el.style.opacity = facing > 0.25 && y > (portrait ? 118 : 60) ? 1 : 0;
+}
+
+// ---------- гол давталт ----------
+const clock = new THREE.Clock();
+function frame() {
+  const time = clock.getElapsedTime();
+  t = reduce ? tTarget : lerp(t, tTarget, 0.09);
+  setIdx(Math.round(clamp(t, 0, 5)));
+
+  // камер: бүлгийн цэгүүдийн хооронд зөөлөн шилжинэ
+  const k = Math.floor(clamp(t, 0, 4.999)), f = ss(0, 1, t - k);
+  const A = KEYS[k], B = KEYS[k + 1];
+  const lat = lerp(A[0], B[0], f), lon = lerp(A[1], B[1], f) + (reduce ? 0 : Math.sin(time * .25) * 1.2);
+  const dist = lerp(A[2], B[2], f) * (portrait ? 1.05 : 1);
+  globe.rotation.set(lat * D2R, -lon * D2R, 0);
+  camera.position.set(0, 0, dist); camera.lookAt(0, 0, 0);
+  globe.updateMatrixWorld();
+
+  // хотын цагираг пульс
+  for (const [r, on] of [[ringA, ss(1.4, 2, t)], [ringB, 1]]) {
+    const ph = reduce ? .5 : (time * .9) % 1;
+    r.userData.ring.scale.setScalar(1 + ph * 1.6); r.userData.ring.material.opacity = (1 - ph) * (.4 + .6 * on);
+  }
+
+  // 01: УБ-д гэрлийн багана асна
+  const beamOn = ss(0, .35, t) * (1 - ss(1.3, 1.7, t));
+  beam.material.uniforms.uA.value = beamOn * (reduce ? .8 : .7 + .3 * Math.sin(time * 4));
+  beam.scale.set(1, 0.05 + 0.3 * ss(0, .4, t), 1); beam.position.y = beam.scale.y / 2;
+
+  // 02: ✓ тэмдэг; 06-д дахин
+  const b1 = ss(.6, 1, t) * (1 - ss(1.5, 1.8, t)), b2 = ss(4.55, 4.95, t);
+  const bs = Math.max(b1, b2);
+  badge.visible = bs > 0.01; badge.material.opacity = bs;
+  badge.scale.setScalar((b2 > b1 ? 0.055 : 0.07) * (0.6 + 0.4 * bs));
+  badge.position.copy(pB).multiplyScalar(b2 > b1 ? 1.2 : 1.09);
+  if (b2 > b1) badge.position.copy(pB.clone().normalize().multiplyScalar(1.03)).add(new THREE.Vector3(0.075, 0.03, 0).applyQuaternion(globe.quaternion.clone().invert()));
+
+  // 02→03: дохио УБ → Сөүл (нумын дагуу урсана)
+  const sig = ss(1.15, 1.95, t);
+  // 04: илгээх — нум Сөүлээс УБ хүртэл зурагдана
+  const ship = ss(2.6, 3.45, t);
+  routeMat.uniforms.uTime.value = reduce ? 0 : time;
+  if (t < 2.4) { routeMat.uniforms.uFrom.value = 1 - sig - 0.22 * (sig > 0 && sig < 1 ? 1 : 0); routeMat.uniforms.uTo.value = sig > 0 && sig < 1 ? 1 - sig + 0.02 : -1; routeMat.uniforms.uDim.value = 0; routeMat.uniforms.uCol.value.set(0xfff1d6); }
+  else { routeMat.uniforms.uFrom.value = 0; routeMat.uniforms.uTo.value = ship; routeMat.uniforms.uDim.value = ss(3.4, 3.8, t) * .8; routeMat.uniforms.uCol.value.set(0xF2C46B); }
+
+  // 03: хайрцаг Сөүлд гарч ирж, бараа дотор нь орж, тууз наагдана
+  const boxIn = ss(1.75, 2.05, t);
+  box.visible = boxIn > 0.01;
+  box.scale.setScalar(Math.max(0.001, boxIn));
+  tape.scale.x = 0.001 + ss(2.4, 2.65, t);
+  if (ship <= 0) placeOn(box, pA, 0.002);
+  else if (ship < 1) {
+    const p = curve.getPointAt(ship); const n = p.clone().normalize();
+    box.position.copy(p); box.quaternion.setFromUnitVectors(UP, n);
+  } else {
+    // 05–06: УБ-д буух
+    const land = ss(3.45, 3.9, t);
+    placeOn(box, pB, 0.002 + (1 - land) * 0.0);
+  }
+
+  // бараа: 03-т Сөүлийн дээр гарч, хайрцаг руу буух; 06-д УБ-д «таны гарт»
+  const gUp = ss(1.75, 2.1, t), gDown = ss(2.15, 2.45, t), gEnd = ss(4.6, 5, t);
+  const h1 = t < 3 ? 0.27 : 0.2;
+  let gs = 0, gp = null, gh = 0;
+  if (t < 3) { gs = gUp * (1 - gDown); gp = pA; gh = 0.05 + 0.16 * (1 - gDown) * gUp; }
+  else { gs = gEnd; gp = pB; gh = 0.03 + 0.05 * gEnd; }
+  garment.visible = gs > 0.01;
+  garment.material.opacity = clamp(gs * 1.4);
+  garment.scale.set(h1 * gAspect * Math.max(gs, .001), h1 * Math.max(gs, .001), 1);
+  if (gp) { const n = gp.clone().normalize(); garment.position.copy(n).multiplyScalar(1 + gh + h1 * gs * 0.5); if (t >= 3) garment.position.add(new THREE.Vector3(-0.1, 0.02, 0).applyQuaternion(globe.quaternion.clone().invert())); }
+
+  label(lblA, pA, 0, 22);
+  label(lblB, pB, 0, -26);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>
