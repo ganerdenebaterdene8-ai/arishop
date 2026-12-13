@@ -1,6 +1,6 @@
 // DM-ийн дүрэмд суурилсан монгол хариулагч (AI-гүй — найдвартай, үнэгүй)
 import { calcQuote, parseKrw, parseWeight, quoteText, fmt } from './_pricing.js';
-import { priceFromLink } from './_linkprice.js';
+import { lookupLink, FASHION } from './search.js';
 import { getSession, setSession, clearSession, getOrder, newOrderId, saveOrder, pauseBot } from './_db.js';
 import { tryonEnabled, allowTryon, firstTime, makeTryon } from './_tryon.js';
 import { sendText, sendImage, sendQuick } from './_meta.js';
@@ -148,16 +148,18 @@ export async function handleMessage(psid, raw) {
   }
   if (link) {
     // Холбоосоос үнийг автоматаар олохыг оролдоно (зарим дэлгүүр гаднаас хаадаг тул олдохгүй байж болно)
-    const found = await priceFromLink(link);
+    // Сайтын хайлттай ИЖИЛ логик: зөвшөөрөгдсөн дэлгүүр, апп-ын богино холбоос, Musinsa API, SSRF хамгаалалт
+    const { mall, got: found } = await lookupLink(link);
+    const sizeNote = FASHION.has(mall) ? '\n📏 Размер, өнгөө бичээрэй — нөөцийг ажилтан шалгаж баталгаажуулна.' : '';
     if (found) {
       const q = await calcQuote(found.krw, parseWeight(text));
       await setSession(psid, { step: 'quoted', krw: found.krw, totalMnt: q.totalMnt, link, productImage: found.image || '', productName: found.title || '' });
       const msg = (found.title ? '🛍 ' + found.title + '\n' : '') + quoteText(q, DAYS) +
-        '\n\n(Үнийг холбоосоос автоматаар уншсан. Өөр сонголт/хэмжээ бол вон дээрх үнийг бичээрэй.)';
+        sizeNote + '\n\n(Үнийг холбоосоос автоматаар уншсан. Өөр сонголт/хэмжээ бол вон дээрх үнийг бичээрэй.)';
       return found.image && tryonEnabled() ? { text: msg, quick: QUICK } : msg;
     }
     await setSession(psid, { step: 'quoted', krw: 0, totalMnt: 0, link });
-    return 'Линк хүлээж авлаа 👍 Сайт дээр харагдаж байгаа үнийг вон-оор бичээрэй (жишээ: 35000вон).';
+    return 'Линк хүлээж авлаа 👍' + (mall ? ' (' + mall + ')' : '') + ' Сайт дээр харагдаж байгаа үнийг вон-оор бичээрэй (жишээ: 35000вон).' + sizeNote;
   }
 
   // 4б. Сайтын "Солонгосоос хайх" → "Messenger-ээр хүсэлт илгээх" товчоор ирсэн мессеж
