@@ -130,7 +130,8 @@ export async function lookupLink(raw) {
   const krPage = mall !== 'Nike' || /^\/kr(\/|$)/i.test(u.pathname);
   if (!mall || !krPage) return { url: u, mall, krPage, got: null };
   const got = (mall === 'Musinsa' && (await musinsaGoods(u.href))) || (await priceFromLink(u.href, 6000, (h) => shopOf(h) === mall, true));
-  return { url: u, mall, krPage, got: got && got.image ? got : null };
+  // Зураггүй ч үнэ уншигдсан бол буцаана — Messenger-ийн үнийн тооцоонд зураг заавал биш (сайт өөрөө зурагтайг шүүнэ)
+  return { url: u, mall, krPage, got: got && got.krw ? got : null };
 }
 
 async function linkMode(raw, res) {
@@ -142,7 +143,7 @@ async function linkMode(raw, res) {
     return res.json({ query: raw, mode: 'link', count: 0, items: [], links: ask('Сайн байна уу! Энэ барааг захиалмаар байна: ' + u.href), hint: 'Энэ дэлгүүрийн үнийг автоматаар уншдаггүй. Messenger-ээр холбоосоо илгээвэл бид үнийг нь хэлж өгнө.' });
   }
   const links = ask('Сайн байна уу! ' + mall + '-ээс энэ барааг захиалмаар байна (хэмжээ/өнгө: ...): ' + u.href);
-  if (!got) {
+  if (!got || !got.image) {
     return res.json({ query: raw, mode: 'link', mall, count: 0, items: [], links, hint: mall + '-ийн үнийг автоматаар уншиж чадсангүй (дэлгүүр гаднаас уншихыг хаадаг). Messenger-ээр холбоос, хэмжээ, өнгөө илгээгээрэй — үнийг нь баталгаажуулж хэлнэ.' });
   }
   const rate = await krwToMnt();
