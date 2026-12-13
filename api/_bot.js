@@ -37,6 +37,12 @@ const QUICK = [
   { title: '🛒 Захиалах', payload: 'ORDER' },
 ];
 
+// «Өөр дээрээ үзэх»-ийг зөвшөөрөөд зургаа хүлээж байгаа эсэх (зурагтай хамт тайлбар бичсэн ч зургийг боловсруулахад хэрэглэнэ)
+export async function waitingForPhoto(psid) {
+  const sess = await getSession(psid);
+  return !!(sess && sess.tryonWait && sess.productImage && tryonEnabled());
+}
+
 // Хэрэглэгч зураг илгээхэд: зөвхөн «Өөр дээрээ үзэх»-ийг зөвшөөрсөн үед боловсруулна. Бусад үед false (ажилтан хариулна).
 export async function handleImage(psid, imageUrl, mid) {
   const sess = await getSession(psid);
@@ -143,8 +149,12 @@ export async function handleMessage(psid, raw) {
   const link = (text.match(/https?:\/\/\S+/) || [])[0];
   if (krw) {
     const q = await calcQuote(krw, parseWeight(text));
-    await setSession(psid, { step: 'quoted', krw, totalMnt: q.totalMnt, link: link || (sess && sess.link) || '' });
-    return quoteText(q, DAYS);
+    // Ижил барааны өөр сонголтын үнийг гараар бичвэл барааны зураг, нэрийг хадгална («Өөр дээрээ үзэх» ажилласаар байна)
+    const same = sess && sess.productImage && (!link || link === sess.link);
+    const keep = same ? { productImage: sess.productImage, productName: sess.productName || '' } : {};
+    await setSession(psid, { step: 'quoted', krw, totalMnt: q.totalMnt, link: link || (sess && sess.link) || '', ...keep });
+    const msg = quoteText(q, DAYS);
+    return same && tryonEnabled() ? { text: msg, quick: QUICK } : msg;
   }
   if (link) {
     // Холбоосоос үнийг автоматаар олохыг оролдоно (зарим дэлгүүр гаднаас хаадаг тул олдохгүй байж болно)

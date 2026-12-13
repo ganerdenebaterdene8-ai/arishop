@@ -3,7 +3,7 @@
 // Орчны хувьсагч: FB_PAGE_ID, FB_PAGE_TOKEN (аль хэдийн байгаа), FB_APP_ID, FB_APP_SECRET, FB_VERIFY_TOKEN,
 //                 KV_REST_API_URL, KV_REST_API_TOKEN (Upstash Redis)
 import { verifySignature, sendText, sendQuick, replyComment, privateReply, isPageId } from './_meta.js';
-import { handleMessage, handleImage, commentReplies } from './_bot.js';
+import { handleMessage, handleImage, waitingForPhoto, commentReplies } from './_bot.js';
 import { touchUser, isPaused, pauseBot, dbReady } from './_db.js';
 import { setGatewayToken } from './_tryon.js';
 
@@ -63,8 +63,8 @@ export default async function handler(req, res) {
         if (!psid || (!text && !img)) continue;
         await touchUser(psid);
         if (await isPaused(psid)) continue;
-        if (!text && img) {
-          // «Өөр дээрээ үзэх»-ийг зөвшөөрсөн үед л боловсруулна; бусад зургийг ажилтан харна
+        if (img && (!text || (await waitingForPhoto(psid)))) {
+          // «Өөр дээрээ үзэх»-ийг зөвшөөрсөн үед л боловсруулна (зурагтай хамт тайлбар бичсэн ч); бусад зургийг ажилтан харна
           const p = waitUntil(handleImage(psid, img.payload.url, ev.message.mid));
           if (p) pending.push(p);
           continue;
