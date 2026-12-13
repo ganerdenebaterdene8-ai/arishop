@@ -61,6 +61,10 @@ const CATALOG = [
   ['Aestura Atobarrier 365 уруулын бам', '에스트라 아토베리어365 립밤', '에스트라'],
   ['Torriden Dive-In чийгшүүлэх маск 10ш', '토리든 다이브인 마스크', '토리든'],
   ['Mediheal Madecassoside сэргээх маск 10ш', '메디힐 마데카소사이드 에센셜 마스크', '메디힐'],
+  // 2026-12-13: PDRN (2026 оны K-beauty-ийн гол чиг хандлага), өвлийн уруулын маск
+  ['Medicube PDRN Pink Peptide серум', '메디큐브 PDRN 핑크 펩타이드 세럼', '메디큐브'],
+  ['Anua PDRN Hyaluronic Capsule 100 серум', '아누아 PDRN 히알루론산 캡슐 100 세럼', '아누아'],
+  ['Laneige Lip Sleeping Mask уруулын маск', '라네즈 립 슬리핑 마스크', '라네즈'],
   // Musinsa
   ['Musinsa Standard оверсайз хүрэм', '무신사 스탠다드 오버사이즈 자켓', '무신사'],
   ['Covernat лого худади', '커버낫 후드', '커버낫'],
