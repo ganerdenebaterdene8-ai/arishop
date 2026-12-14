@@ -113,21 +113,36 @@ const LINK_SHOPS = [
   [/^naver\.me$/, 'Naver'],
   [/^coupa\.ng$/, 'Coupang'],
   [/^musinsa\.onelink\.me$/, 'Musinsa'],
+  [/^oy\.run$/, 'Olive Young'], // Olive Young апп-ын «공유» холбоос (2026-12 эзэн туршсан)
+  [/(^|\.)a-bly\.com$/, 'Ably'],
+  [/(^|\.)kurly\.com$/, 'Kurly'],
 ];
+// Хувцас/гутлын дэлгүүр — размер, өнгө заавал асууна
+export const FASHION = new Set(['Musinsa', '29CM', 'Nike', 'Adidas', 'New Balance', 'Ably']);
 export const shopOf = (host) => { const h = String(host || '').toLowerCase(); const f = LINK_SHOPS.find(([re]) => re.test(h)); return f ? f[1] : ''; };
 
-async function linkMode(raw, res) {
+// Холбоосоос үнэ/нэр/зургийг унших — сайтын хайлт ба Messenger бот ХОЁУЛАА үүнийг ашиглана (нэг логик).
+// → { url, mall, krPage, got } ; got = { krw, title, image } эсвэл null
+export async function lookupLink(raw) {
   let u;
-  try { u = new URL(raw); } catch (e) { return res.json({ query: raw, mode: 'link', count: 0, items: [], links: [], hint: 'Холбоос буруу байна. Барааны хуудасны хаягийг бүтнээр нь хуулж оруулна уу.' }); }
+  try { u = new URL(String(raw).replace(/[),.。」』]+$/, '')); } catch (e) { return { url: null, mall: '', krPage: false, got: null }; }
   const mall = u.protocol === 'https:' ? shopOf(u.hostname) : '';
   // Nike нь олон улсын домэйн — зөвхөн Солонгосын (/kr/) хуудсыг вон гэж үзнэ
   const krPage = mall !== 'Nike' || /^\/kr(\/|$)/i.test(u.pathname);
+  if (!mall || !krPage) return { url: u, mall, krPage, got: null };
+  const got = (mall === 'Musinsa' && (await musinsaGoods(u.href))) || (await priceFromLink(u.href, 6000, (h) => shopOf(h) === mall, true));
+  // Зураггүй ч үнэ уншигдсан бол буцаана — Messenger-ийн үнийн тооцоонд зураг заавал биш (сайт өөрөө зурагтайг шүүнэ)
+  return { url: u, mall, krPage, got: got && got.krw ? got : null };
+}
+
+async function linkMode(raw, res) {
+  const { url: u, mall, krPage, got } = await lookupLink(raw);
+  if (!u) return res.json({ query: raw, mode: 'link', count: 0, items: [], links: [], hint: 'Холбоос буруу байна. Барааны хуудасны хаягийг бүтнээр нь хуулж оруулна уу.' });
   const PAGE = process.env.FB_PAGE_ID || '100068325606493';
   const ask = (txt) => [{ label: '💬 Messenger-ээр энэ холбоосоор захиалах', url: 'https://m.me/' + PAGE + '?text=' + encodeURIComponent(txt), primary: true }];
   if (!mall || !krPage) {
     return res.json({ query: raw, mode: 'link', count: 0, items: [], links: ask('Сайн байна уу! Энэ барааг захиалмаар байна: ' + u.href), hint: 'Энэ дэлгүүрийн үнийг автоматаар уншдаггүй. Messenger-ээр холбоосоо илгээвэл бид үнийг нь хэлж өгнө.' });
   }
-  const got = (mall === 'Musinsa' && (await musinsaGoods(u.href))) || (await priceFromLink(u.href, 6000, (h) => shopOf(h) === mall, true));
   const links = ask('Сайн байна уу! ' + mall + '-ээс энэ барааг захиалмаар байна (хэмжээ/өнгө: ...): ' + u.href);
   if (!got || !got.image) {
     return res.json({ query: raw, mode: 'link', mall, count: 0, items: [], links, hint: mall + '-ийн үнийг автоматаар уншиж чадсангүй (дэлгүүр гаднаас уншихыг хаадаг). Messenger-ээр холбоос, хэмжээ, өнгөө илгээгээрэй — үнийг нь баталгаажуулж хэлнэ.' });
