@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D санаа · Сэгсэрдэг цасан бөмбөг · АриШоп</title>
+<style>
+  :root { --red:#D32F3C; --gold:#f2c46d; --ink:#fff7ee; --mute:rgba(255,247,238,.72); --bg1:#0f1a33; --bg2:#2a1222; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Inter", sans-serif;
+    background: radial-gradient(120% 70% at 50% 42%, #3a2440 0%, var(--bg1) 55%, #070c1a 100%); }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; }
+  #c { touch-action: none; z-index: 1; }
+  #ov { z-index: 3; pointer-events: none; }
+  .ui { position: fixed; z-index: 4; transition: opacity .4s; }
+  body.reels .ui { opacity: 0; pointer-events: none; }
+  .tag { top: 12px; left: 16px; font-size: 11px; letter-spacing: .1em; color: var(--mute); }
+  .tag b { color: var(--ink); letter-spacing: 0; font-size: 14px; margin-right: 6px; }
+  .head { top: 50px; left: 18px; right: 18px; text-align: center; }
+  .head h1 { margin: 0; font-size: clamp(24px, 7.4vw, 44px); line-height: 1.02; font-weight: 900; letter-spacing: -.02em; }
+  .head h1 em { font-style: normal; color: var(--gold); }
+  .head p { margin: 6px 0 0; font-size: 13px; color: var(--mute); }
+  .card { left: 16px; right: 16px; bottom: max(14px, env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto;
+    background: rgba(10,14,30,.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 14px 14px 12px; }
+  .num { font-size: 11px; font-weight: 800; color: var(--gold); letter-spacing: .14em; }
+  .card h2 { margin: 4px 0 2px; font-size: 20px; line-height: 1.15; font-weight: 850; }
+  .card p { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--mute); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button, .cta { font: inherit; font-size: 13px; font-weight: 800; border: 0; border-radius: 999px; padding: 10px 12px; cursor: pointer;
+    background: rgba(255,255,255,.12); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  button.main { background: var(--red); color: #fff; }
+  button:active { transform: scale(.97); }
+  .cta { background: transparent; border: 1px solid rgba(255,255,255,.25); }
+  .note { position: fixed; left: 16px; top: 27px; z-index: 4; font-size: 9.5px; color: rgba(255,247,238,.45); }
+  .hint { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--mute); white-space: nowrap; pointer-events: none; }
+  #stop { position: fixed; z-index: 6; right: 12px; top: 10px; display: none; font-size: 12px; padding: 8px 12px; }
+  body.reels #stop { display: inline-flex; }
+  #rec { display: none; }
+  @media (min-aspect-ratio: 1/1) {
+    .head { left: 6vw; right: auto; top: 30vh; text-align: left; max-width: 380px; }
+    .card { left: 6vw; right: auto; bottom: 8vh; margin: 0; width: 380px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ui { transition: none; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<canvas id="ov"></canvas>
+<div class="ui tag"><b>АриШоп</b>3D САНАА · 2026-12-27</div>
+<div class="note ui">Демо · бөмбөг доторх хувцас: АриШоп-ын сайтын жинхэнэ зураг</div>
+<div class="ui head">
+  <h1>Сэгсэрээд <em>бэлгээ</em> ол</h1>
+  <p>Шинэ жилийн 3D Story · товш, эсвэл утсаа сэгсэр</p>
+</div>
+<div class="hint ui" id="hint">↔ бөмбөгийг чирж эргүүл</div>
+<div class="ui card">
+  <div class="num" id="num">БЭЛЭГ 1 / 2</div>
+  <h2 id="pname">…</h2>
+  <p>Солонгосоос захиалж, 7–14 хоногт Улаанбаатарт хүргэнэ.</p>
+  <div class="row">
+    <button class="main" id="shake">❄ Сэгсрэх</button>
+    <button id="next">→ Дараагийн</button>
+    <button id="play">▶ Reels</button>
+    <button id="rec">⬇ Бичлэг</button>
+    <a class="cta" href="https://arishopkorea.vercel.app/">Дэлгүүр</a>
+  </div>
+</div>
+<button id="stop">✕ Зогсоох</button>
+
+<script type="module">
+import * as THREE from 'three';
+
+const qs = new URLSearchParams(location.search);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || qs.get('rm') === '1';
+const SITE = 'https://arishopkorea.vercel.app/';
+// main-ийн garments/index.json-оос (дэвсгэргүй PNG)
+const GARMENTS = [
+  { name: 'Ханбог оффис даашинз', file: 'garments/c463b0b7eb6f.png', w: 394, h: 760 },
+  { name: 'Цамц Silk хийцтэй',    file: 'garments/867ded82e93f.png', w: 600, h: 728 },
+];
+
+// ---------- renderer / scene ----------
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x3a2030, 1.4));
+const key = new THREE.DirectionalLight(0xffe2c0, 2.2); key.position.set(2.5, 4, 3); scene.add(key);
+const rim = new THREE.DirectionalLight(0x8fb4ff, 1.2); rim.position.set(-3, 1.5, -2); scene.add(rim);
+
+const world = new THREE.Group();   // бүх бөмбөг (унах анимэйшн)
+const spin = new THREE.Group();    // чирж эргүүлэх
+world.add(spin); scene.add(world);
+
+const R = 1;            // бөмбөгийн радиус
+const GROUND = -0.55;   // доторх цасан газрын өндөр
+const BASE_TOP = -0.86;
+
+// ---------- суурь ----------
+function labelTexture() {
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 160;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 160); grd.addColorStop(0, '#7d1520'); grd.addColorStop(1, '#4a0b14');
+  g.fillStyle = grd; g.fillRect(0, 0, 2048, 160);
+  g.fillStyle = '#f2c46d'; g.font = '800 64px system-ui, Inter, sans-serif'; g.textBaseline = 'middle';
+  const s = '  АРИШОП  ✦  ШИНЭ ЖИЛ 2027  ✦  СӨҮЛ → УЛААНБААТАР  ✦';
+  const w = g.measureText(s).width, n = Math.max(1, Math.floor(2048 / w)), k = 2048 / (n * w); // давталт яг багтана (заадалгүй)
+  g.save(); g.scale(k, 1); for (let i = 0; i < n; i++) g.fillText(s, i * w, 84); g.restore();
+  g.fillRect(0, 10, 2048, 4); g.fillRect(0, 146, 2048, 4);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const baseMat = new THREE.MeshStandardMaterial({ color: 0x5a0f18, roughness: .45, metalness: .2 });
+const base = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.8, 0.46, 72, 1, false),
+  [new THREE.MeshStandardMaterial({ map: labelTexture(), roughness: .5, metalness: .15 }), baseMat, baseMat]);
+base.position.y = BASE_TOP - 0.23; spin.add(base);
+const gold = new THREE.MeshStandardMaterial({ color: 0xe8b860, roughness: .25, metalness: .9 });
+const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.035, 12, 72), gold); ring1.rotation.x = Math.PI / 2; ring1.position.y = BASE_TOP; spin.add(ring1);
+const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.03, 12, 72), gold); ring2.rotation.x = Math.PI / 2; ring2.position.y = BASE_TOP - 0.46; spin.add(ring2);
+
+// ---------- доторх ертөнц ----------
+const inner = new THREE.Group(); spin.add(inner);
+// цасан газар (жаахан товгор)
+const gGeo = new THREE.CircleGeometry(0.82, 64); gGeo.rotateX(-Math.PI / 2);
+{ const p = gGeo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); const r = Math.hypot(x, z);
+  p.setY(i, 0.05 * Math.cos(r * 1.9) + 0.015 * Math.sin(x * 9) * Math.cos(z * 7)); } gGeo.computeVertexNormals(); }
+const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ color: 0xf4f7ff, roughness: .9 })); ground.position.y = GROUND; inner.add(ground);
+// гэр
+function ger() {
+  const g = new THREE.Group();
+  const felt = new THREE.MeshStandardMaterial({ color: 0xf7f1e6, roughness: .85 });
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.13, 32), felt); wall.position.y = 0.065; g.add(wall);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.1, 32), felt); roof.position.y = 0.18; g.add(roof);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.172, 0.172, 0.018, 32, 1, true), new THREE.MeshStandardMaterial({ color: 0xb3262f })); band.position.y = 0.1; g.add(band);
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.09), new THREE.MeshStandardMaterial({ color: 0xc8402e, emissive: 0x6a1a10, emissiveIntensity: .8 }));
+  door.position.set(0, 0.046, 0.171); g.add(door);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 16), new THREE.MeshStandardMaterial({ color: 0xd9a54a })); top.position.y = 0.235; g.add(top);
+  return g;
+}
+const gr = ger(); gr.position.set(-0.46, GROUND + 0.02, 0.2); gr.rotation.y = 0.5; inner.add(gr);
+// гацуур
+const pineM = new THREE.MeshStandardMaterial({ color: 0x1f5a45, roughness: .8 });
+[[0.55, -0.2, 0.26], [0.36, -0.42, 0.2], [-0.25, -0.5, 0.22], [-0.62, -0.2, 0.17]].forEach(([x, z, h]) => {
+  const t = new THREE.Group();
+  for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry(h * (0.42 - k * 0.1), h * 0.5, 16), pineM); c.position.y = h * (0.3 + k * 0.24); t.add(c); }
+  t.position.set(x, GROUND + 0.02, z); inner.add(t);
+});
+// бэлгийн хайрцагнууд (АриШоп-ын улаан тууз)
+function gift(s, col) {
+  const g = new THREE.Group();
+  const b = new THREE.Mesh(new THREE.BoxGeometry(s, s * .8, s), new THREE.MeshStandardMaterial({ color: col, roughness: .5 })); b.position.y = s * .4; g.add(b);
+  const rib = new THREE.MeshStandardMaterial({ color: 0xf2c46d, roughness: .3, metalness: .6 });
+  const r1 = new THREE.Mesh(new THREE.BoxGeometry(s * 1.02, s * .82, s * .16), rib); r1.position.y = s * .4; g.add(r1);
+  const r2 = r1.clone(); r2.rotation.y = Math.PI / 2; g.add(r2);
+  return g;
+}
+const g1 = gift(0.16, 0xd32f3c); g1.position.set(0.42, GROUND + 0.02, 0.3); g1.rotation.y = .4; inner.add(g1);
+const g2 = gift(0.1, 0xf7f1e6); g2.position.set(0.56, GROUND + 0.02, 0.12); g2.rotation.y = -.3; inner.add(g2);
+// чиглэлийн самбар «Сөүл → УБ»
+{ const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d');
+  g.fillStyle = '#f7f1e6'; g.fillRect(0, 0, 256, 96); g.fillStyle = '#b3262f'; g.font = '800 40px system-ui, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('СӨҮЛ → УБ', 128, 50);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.26, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a2e })); post.position.y = 0.13; sign.add(post);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.075), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide })); board.position.y = 0.23; sign.add(board);
+  sign.position.set(-0.12, GROUND + 0.03, 0.48); sign.rotation.y = 0.25; inner.add(sign); }
+
+// өлгүүр + хувцас
+const stand = new THREE.Group(); inner.add(stand);
+const metal = new THREE.MeshStandardMaterial({ color: 0xd8c08a, roughness: .3, metalness: .85 });
+{ const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.0, 10), metal); pole.position.set(0, GROUND + 0.5, -0.12); stand.add(pole);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 10), metal); arm.rotation.x = Math.PI / 2; arm.position.set(0, GROUND + 0.99, -0.06); stand.add(arm);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.02, 24), metal); foot.position.set(0, GROUND + 0.04, -0.12); stand.add(foot); }
+const swing = new THREE.Group(); swing.position.set(0, GROUND + 0.99, 0.01); stand.add(swing); // дүүжлэх цэг
+{ const hook = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.005, 8, 20, Math.PI * 1.4), metal); hook.position.y = -0.01; hook.rotation.z = -0.6; swing.add(hook);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.36, 8), metal); bar.rotation.z = Math.PI / 2; bar.position.y = -0.07; swing.add(bar); }
+const GH = 0.86; // хувцасны өндөр
+const clothMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, color: 0xdddddd });
+const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), clothMat); swing.add(cloth);
+// ачаалах хүртэл орлуулагч (энд таны бараа орно)
+const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.74), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .15, side: THREE.DoubleSide }));
+ph.position.y = -0.44; swing.add(ph);
+
+const loader = new THREE.TextureLoader(); loader.setCrossOrigin('anonymous');
+const tex = GARMENTS.map(g => { const t = loader.load(SITE + g.file, () => { if (g === GARMENTS[cur]) applyCloth(); }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
+let cur = 0;
+function applyCloth() {
+  const g = GARMENTS[cur], t = tex[cur];
+  clothMat.map = t; clothMat.needsUpdate = true; ph.visible = !t.image;
+  const w = GH * g.w / g.h; cloth.scale.set(w, GH, 1); cloth.position.y = -0.04 - GH / 2;
+  document.getElementById('pname').textContent = g.name;
+  document.getElementById('num').textContent = `БЭЛЭГ ${cur + 1} / ${GARMENTS.length}`;
+}
+applyCloth();
+
+// ---------- цас ----------
+const N = 900;
+const pos = new Float32Array(N * 3), vel = new Float32Array(N * 3), seed = new Float32Array(N);
+let rnd = 1234567; const rand = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+function groundY(x, z) { const r = Math.hypot(x, z); return GROUND + 0.05 * Math.cos(r * 1.9) + 0.012; }
+function settleAll() { // тайван төлөв: бүх цас газар дээр, цөөн хэсэг агаарт
+  for (let i = 0; i < N; i++) { const a = rand() * 6.283, r = Math.sqrt(rand()) * 0.8; const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const air = rand() < 0.12; pos[i * 3] = x; pos[i * 3 + 2] = z; pos[i * 3 + 1] = air ? GROUND + 0.1 + rand() * 1.1 : groundY(x, z);
+    vel[i * 3] = vel[i * 3 + 1] = vel[i * 3 + 2] = 0; seed[i] = rand(); }
+}
+settleAll();
+const sGeo = new THREE.BufferGeometry();
+sGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+sGeo.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+const sMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { uScale: { value: 300 }, uPR: { value: renderer.getPixelRatio() } },
+  vertexShader: `attribute float seed; uniform float uScale, uPR; varying float vA;
+    void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); gl_Position = projectionMatrix * mv;
+      float s = mix(0.010, 0.026, seed); gl_PointSize = s * uScale * uPR / -mv.z; vA = mix(.65, 1., seed); }`,
+  fragmentShader: `varying float vA; void main(){ vec2 d = gl_PointCoord - .5; float r = length(d);
+      float a = smoothstep(.5, .15, r) * vA; if (a < .02) discard; gl_FragColor = vec4(vec3(1.,.99,.97), a); }`,
+});
+const snow = new THREE.Points(sGeo, sMat); snow.frustumCulled = false; snow.renderOrder = 2; spin.add(snow);
+
+let energy = 0;           // хуйлралтын хүч (0..1)
+function shake(power = 1) {
+  if (reduce) { energy = 0; for (let i = 0; i < N; i++) if (rand() < .25) { pos[i * 3 + 1] = GROUND + 0.1 + rand() * 1.0; } return; }
+  energy = Math.min(1.4, energy + power);
+  for (let i = 0; i < N; i++) { const k = i * 3;
+    vel[k] += (rand() - .5) * 2.4 * power; vel[k + 1] += (0.6 + rand() * 1.8) * power; vel[k + 2] += (rand() - .5) * 2.4 * power; }
+  kick = 1;
+}
+function stepSnow(dt) {
+  energy = Math.max(0, energy - dt * 0.28);
+  const drag = Math.exp(-dt * 1.9);
+  for (let i = 0; i < N; i++) { const k = i * 3; let x = pos[k], y = pos[k + 1], z = pos[k + 2];
+    const gy = groundY(x, z);
+    if (y <= gy + 0.001 && vel[k + 1] <= 0 && energy < 0.25) { pos[k + 1] = gy; vel[k] = vel[k + 1] = vel[k + 2] = 0; continue; }
+    // хүнд жин, хуйлрал (y тэнхлэгийг тойрсон), бага зэргийн чичрэл
+    const sw = energy * 1.6, ph2 = seed[i] * 40 + now * 1.3;
+    vel[k] += (-z * sw + Math.sin(ph2) * 0.25 * (energy + .15)) * dt;
+    vel[k + 2] += (x * sw + Math.cos(ph2 * 1.1) * 0.25 * (energy + .15)) * dt;
+    vel[k + 1] += (-0.32 + energy * 0.25 * (0.5 - (y - GROUND))) * dt;
+    vel[k] *= drag; vel[k + 1] *= drag; vel[k + 2] *= drag;
+    const vt = -0.07 - seed[i] * 0.05; if (vel[k + 1] < vt && energy < .1) vel[k + 1] = vt;  // уналтын хязгаар хурд
+    x += vel[k] * dt; y += vel[k + 1] * dt; z += vel[k + 2] * dt;
+    const r = Math.hypot(x, y, z), lim = R * 0.93;
+    if (r > lim) { const nx = x / r, ny = y / r, nz = z / r; x = nx * lim; y = ny * lim; z = nz * lim;
+      const vd = vel[k] * nx + vel[k + 1] * ny + vel[k + 2] * nz; if (vd > 0) { vel[k] -= 1.4 * vd * nx; vel[k + 1] -= 1.4 * vd * ny; vel[k + 2] -= 1.4 * vd * nz; } }
+    const g2 = groundY(x, z); if (y < g2) { y = g2; if (energy > .25) vel[k + 1] = Math.abs(vel[k + 1]) * .5; else vel[k + 1] = 0; }
+    pos[k] = x; pos[k + 1] = y; pos[k + 2] = z; }
+  sGeo.attributes.position.needsUpdate = true;
+}
+
+// ---------- шил (fresnel) ----------
+const glassV = `varying vec3 vN; varying vec3 vV; void main(){ vec4 wp = modelMatrix * vec4(position,1.);
+  vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`;
+const glassF = `uniform float uBack; varying vec3 vN; varying vec3 vV;
+  void main(){ vec3 n = normalize(vN) * (uBack > .5 ? -1. : 1.); vec3 v = normalize(vV);
+    float f = pow(1. - abs(dot(n, v)), 2.6);
+    vec3 L1 = normalize(vec3(.6, .8, .5)), L2 = normalize(vec3(-.7, .3, .6));
+    float s1 = pow(max(dot(reflect(-L1, n), v), 0.), 90.), s2 = pow(max(dot(reflect(-L2, n), v), 0.), 26.);
+    // цонхны тусгал мэт зурвас
+    float band = smoothstep(.06, 0., abs(n.x * .8 + n.y * .6 - .55)) * smoothstep(.2, .6, n.z);
+    vec3 col = mix(vec3(.62, .74, 1.), vec3(1.), f);
+    float a = uBack > .5 ? .05 + f * .18 : .035 + f * .55 + s1 * .9 + s2 * .25 + band * .22;
+    gl_FragColor = vec4(col + s1 + s2 * .4 + band * .3, clamp(a, 0., 1.)); }`;
+const sphereGeo = new THREE.SphereGeometry(R, 72, 48);
+const glassBack = new THREE.Mesh(sphereGeo, new THREE.ShaderMaterial({ vertexShader: glassV, fragmentShader: glassF, uniforms: { uBack: { value: 1 } }, transparent: true, depthWrite: false, side: THREE.BackSide }));
+glassBack.renderOrder = 1; spin.add(glassBack);
+const glass = new THREE.Mesh(sphereGeo, new THREE.ShaderMaterial({ vertexShader: glassV, fragmentShader: glassF, uniforms: { uBack: { value: 0 } }, transparent: true, depthWrite: false }));
+glass.renderOrder = 3; spin.add(glass);
+// бөмбөгийн доорх зөөлөн сүүдэр
+{ const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(0,0,0,.55)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  sh.rotation.x = -Math.PI / 2; sh.position.y = BASE_TOP - 0.465; world.add(sh); }
+
+// ---------- камер: утсан дээр бөмбөг дэлгэцийн дунд хэсэгт багтана ----------
+const OBJ = { top: 1.02, bottom: BASE_TOP - 0.47, halfW: 1.05 };
+let band = { top: .2, bottom: .7, cx: 0 }; // дэлгэцийн хувиар (дээрээс)
+function layout() {
+  const w = innerWidth, h = innerHeight, asp = w / h;
+  renderer.setSize(w, h, false); camera.aspect = asp;
+  const ov = document.getElementById('ov'); ov.width = w * renderer.getPixelRatio(); ov.height = h * renderer.getPixelRatio();
+  if (document.body.classList.contains('reels')) band = { top: .25, bottom: .74, cx: 0 };
+  else if (asp >= 1) band = { top: .1, bottom: .9, cx: .28 };
+  else {
+    const headEl = document.querySelector('.head'), cardEl = document.querySelector('.card');
+    const t = (headEl.getBoundingClientRect().bottom + 14) / h, b = (cardEl.getBoundingClientRect().top - 26) / h;
+    band = { top: t, bottom: Math.max(t + .3, b), cx: 0 };
+    document.getElementById('hint').style.top = (b * h + 4) + 'px';
+  }
+  if (asp >= 1) document.getElementById('hint').style.top = (h * .93) + 'px';
+  const objH = OBJ.top - OBJ.bottom, frac = band.bottom - band.top;
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const dH = (objH / frac) / (2 * tanV);
+  const wFrac = asp >= 1 ? .5 : .9;
+  const dW = (2 * OBJ.halfW / wFrac) / (2 * tanV * asp);
+  const d = Math.max(dH, dW) + OBJ.halfW * .4;
+  // объектын төвийг band-ын төвд байрлуулах
+  const cy = (OBJ.top + OBJ.bottom) / 2, half = d * tanV;
+  const ndcY = 1 - 2 * ((band.top + band.bottom) / 2);
+  camDist = d; camTargetY = cy - ndcY * half; camTargetX = -band.cx * 2 * half * asp / 2 * 1;
+  camera.updateProjectionMatrix();
+  sMat.uniforms.uScale.value = h * 0.9; sMat.uniforms.uPR.value = renderer.getPixelRatio();
+}
+let camDist = 6, camTargetY = 0, camTargetX = 0;
+addEventListener('resize', layout);
+
+// ---------- харилцаа: чирэх, товших, утас сэгсрэх ----------
+let yaw = 0, yawV = 0, dragging = false, lastX = 0, downX = 0, downT = 0, kick = 0;
+canvas.addEventListener('pointerdown', e => { dragging = true; lastX = downX = e.clientX; downT = performance.now(); askMotion(); });
+addEventListener('pointermove', e => { if (!dragging) return; const dx = e.clientX - lastX; lastX = e.clientX; yawV = dx * 0.012; yaw += yawV; });
+addEventListener('pointerup', e => { if (!dragging) return; dragging = false;
+  if (Math.abs(e.clientX - downX) < 6 && performance.now() - downT < 350) shake(0.8); });
+let motionAsked = false;
+function askMotion() {
+  if (motionAsked) return; motionAsked = true;
+  const on = () => addEventListener('devicemotion', onMotion);
+  if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) DeviceMotionEvent.requestPermission().then(s => s === 'granted' && on()).catch(() => {});
+  else on();
+}
+let lastShake = 0;
+function onMotion(e) { const a = e.acceleration || {}; const m = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
+  if (m > 14 && performance.now() - lastShake > 600) { lastShake = performance.now(); shake(Math.min(1.2, m / 20)); } }
+
+let swapT = -1; // бараа солих шилжилт
+function nextGift() { if (swapT >= 0) return; shake(1); swapT = 0; }
+document.getElementById('shake').onclick = () => { askMotion(); shake(1); };
+document.getElementById('next').onclick = () => { askMotion(); nextGift(); };
+
+// ---------- Reels горим (10 сек) — дэлгэц бичлэг эсвэл «Бичлэг татах» ----------
+const ov = document.getElementById('ov'), octx = ov.getContext('2d');
+let reels = false, rT = 0;
+const REELS_LEN = 10.5;
+function startReels() { document.body.classList.add('reels'); reels = true; rT = 0; cur = 0; applyCloth(); settleAll(); energy = 0; yaw = 0; swapT = -1; fired = {}; layout(); }
+function stopReels() { document.body.classList.remove('reels'); reels = false; octx.clearRect(0, 0, ov.width, ov.height); world.position.y = 0; world.scale.setScalar(1); layout(); }
+document.getElementById('play').onclick = () => startReels();
+document.getElementById('stop').onclick = () => { stopReels(); if (recorder && recorder.state === 'recording') recorder.stop(); };
+let fired = {};
+function at(name, t, fn) { if (rT >= t && !fired[name]) { fired[name] = 1; fn(); } }
+const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+const fade = (t, a, b, f = .35) => Math.min(ease((t - a) / f), ease((b - t) / f));
+function reelsUpdate(dt) {
+  rT += dt;
+  // 0–1.1 с: бөмбөг дээрээс унаж ирнэ (reduce үед зөвхөн гарч ирнэ)
+  const d = Math.min(1, rT / 1.1);
+  if (reduce) { world.position.y = 0; world.scale.setScalar(.92 + .08 * ease(d)); }
+  else { const b = d < 1 ? (1 - ease(d)) * 3.2 - Math.sin(d * Math.PI) * 0.0 : 0; world.position.y = b + (d >= 1 ? Math.sin(Math.min(1, (rT - 1.1) / .35) * Math.PI) * -0.05 : 0); world.scale.setScalar(1); }
+  at('s1', 1.35, () => shake(1.1));
+  at('s2', 4.9, () => nextGift());
+  at('s3', 8.1, () => shake(0.5));
+  if (!reduce) yaw += dt * 0.18;
+  drawOverlay(rT);
+  if (rT > REELS_LEN && !qs.get('t')) { if (recorder && recorder.state === 'recording') recorder.stop(); stopReels(); }
+}
+function txt(s, x, y, size, color, weight = 900, align = 'center', alpha = 1, rise = 0) {
+  if (alpha <= 0) return; octx.globalAlpha = alpha; octx.fillStyle = color; octx.textAlign = align; octx.textBaseline = 'alphabetic';
+  octx.font = `${weight} ${size}px system-ui, Inter, sans-serif`; octx.fillText(s, x, y + rise * (1 - alpha)); octx.globalAlpha = 1;
+}
+function fitSize(s, maxW, size, weight = 900) { octx.font = `${weight} ${size}px system-ui, Inter, sans-serif`; const w = octx.measureText(s).width; return w > maxW ? size * maxW / w : size; }
+function drawOverlay(t) {
+  const W = ov.width, H = ov.height, u = Math.min(W, H * .5625) / 400; // 400px өргөнийг суурь болгосон
+  octx.clearRect(0, 0, W, H);
+  const cx = W / 2, mw = W - 40 * u;
+  // жижиг брэнд мөр
+  txt('АРИШОП', cx, 40 * u, 13 * u, '#f2c46d', 800, 'center', fade(t, .2, 10.4));
+  // 1-р хэсэг
+  let a = fade(t, 1.5, 4.6);
+  txt('Шинэ жилийн бэлгээ', cx, 98 * u, fitSize('Шинэ жилийн бэлгээ', mw, 36 * u), '#fff7ee', 900, 'center', a, 14 * u);
+  txt('Солонгосоос', cx, 142 * u, fitSize('Солонгосоос', mw, 40 * u), '#f2c46d', 900, 'center', a, 14 * u);
+  // 2-р хэсэг: барааны нэр
+  a = fade(t, 5.4, 7.9);
+  const nm = GARMENTS[cur].name;
+  txt(nm, cx, 104 * u, fitSize(nm, mw, 32 * u), '#fff7ee', 900, 'center', a, 14 * u);
+  txt('Солонгосын дэлгүүрээс АриШоп-оор', cx, 136 * u, 16 * u, 'rgba(255,247,238,.8)', 700, 'center', a, 10 * u);
+  // доод мөр (хоёр хэсэгт)
+  a = Math.max(fade(t, 1.8, 4.6), fade(t, 5.6, 7.9));
+  txt('❄ сэгсэр — бэлэг солигдоно', cx, H - 92 * u, 14 * u, 'rgba(255,247,238,.75)', 700, 'center', a);
+  // төгсгөлийн карт
+  a = fade(t, 8.2, 99, .5);
+  if (a > 0) {
+    octx.globalAlpha = a * .9; const gy = H - 210 * u; const grd = octx.createLinearGradient(0, gy, 0, H); grd.addColorStop(0, 'rgba(7,12,26,0)'); grd.addColorStop(.45, 'rgba(7,12,26,.92)'); octx.fillStyle = grd; octx.fillRect(0, gy, W, H - gy); octx.globalAlpha = 1;
+    txt('7–14 хоногт УБ-д', cx, 96 * u, fitSize('7–14 хоногт УБ-д', mw, 40 * u), '#fff7ee', 900, 'center', a, 14 * u);
+    txt('Солонгосоос захиалга', cx, 128 * u, 18 * u, '#f2c46d', 800, 'center', a, 10 * u);
+    // CTA товч
+    const bw = 250 * u, bh = 50 * u, bx = cx - bw / 2, by = H - 118 * u;
+    octx.globalAlpha = a; octx.fillStyle = '#D32F3C'; octx.beginPath(); octx.roundRect(bx, by, bw, bh, bh / 2); octx.fill(); octx.globalAlpha = 1;
+    txt('arishopkorea.vercel.app', cx, by + bh * .64, 17 * u, '#fff', 800, 'center', a);
+    txt('Messenger-ээр хүсэлтээ илгээгээрэй', cx, by + bh + 26 * u, 13 * u, 'rgba(255,247,238,.7)', 600, 'center', a);
+  }
+}
+
+// бичлэг: WebGL + бичвэрийг нэг canvas-д нийлүүлж MediaRecorder-ээр татна
+let recorder = null;
+const canRec = !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream);
+const recBtn = document.getElementById('rec');
+if (canRec) recBtn.style.display = 'inline-flex';
+const mix = document.createElement('canvas'); const mctx = mix.getContext('2d');
+recBtn.onclick = () => {
+  startReels();
+  mix.width = canvas.width; mix.height = canvas.height;
+  const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const chunks = []; recorder = new MediaRecorder(mix.captureStream(30), type ? { mimeType: type, videoBitsPerSecond: 6e6 } : {});
+  recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => { const b = new Blob(chunks, { type: recorder.mimeType }); const a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = 'arishop-snowglobe-reels.' + (recorder.mimeType.includes('mp4') ? 'mp4' : 'webm'); a.click(); };
+  recorder.start();
+};
+function composite() { if (!recorder || recorder.state !== 'recording') return;
+  const g = mctx.createRadialGradient(mix.width / 2, mix.height * .42, 0, mix.width / 2, mix.height * .42, mix.height * .7);
+  g.addColorStop(0, '#3a2440'); g.addColorStop(.55, '#0f1a33'); g.addColorStop(1, '#070c1a'); mctx.fillStyle = g; mctx.fillRect(0, 0, mix.width, mix.height);
+  mctx.drawImage(canvas, 0, 0); mctx.drawImage(ov, 0, 0); }
+
+// ---------- давталт ----------
+let now = 0, prev = performance.now();
+layout();
+function frame(dt) {
+  now += dt;
+  if (reels) reelsUpdate(dt);
+  // бараа солих: 0–0.45с жижгэрнэ, солигдоно, 0.45–1с томорно
+  if (swapT >= 0) { swapT += dt; const s = swapT < .45 ? 1 - ease(swapT / .45) : ease((swapT - .45) / .55);
+    if (swapT >= .45 && !swing.userData.swapped) { swing.userData.swapped = 1; cur = (cur + 1) % GARMENTS.length; applyCloth(); }
+    swing.scale.setScalar(Math.max(.001, s)); swing.rotation.y = (1 - s) * Math.PI;
+    if (swapT > 1) { swapT = -1; swing.userData.swapped = 0; swing.scale.setScalar(1); swing.rotation.y = 0; } }
+  // эргэлт: инерц, хязгаар ±55° (хувцасны ар тал харагдахгүй)
+  if (!dragging) { yawV *= Math.exp(-dt * 4); yaw += yawV * dt * 30; }
+  if (!reels) { const lim = .95; if (yaw > lim) yaw += (lim - yaw) * dt * 6; if (yaw < -lim) yaw += (-lim - yaw) * dt * 6; }
+  else yaw = Math.min(.5, yaw);
+  // сэгсрэхэд бөмбөг чичирнэ
+  kick = Math.max(0, kick - dt * 2.5);
+  const wob = reduce ? 0 : kick * Math.sin(now * 38) * 0.06;
+  spin.rotation.set(0, yaw + (reduce ? 0 : Math.sin(now * .35) * .12), wob);
+  // хувцас бага зэрэг савлана (цасны хүчтэй холбоотой)
+  if (!reduce) cloth.rotation.z = Math.sin(now * 1.7) * 0.02 + energy * Math.sin(now * 5.3) * 0.08;
+  stepSnow(Math.min(dt, 1 / 30));
+  // камер
+  const th = 0.12; // бага зэрэг дээрээс харна
+  camera.position.set(camTargetX, camTargetY + Math.sin(th) * camDist, Math.cos(th) * camDist);
+  camera.lookAt(camTargetX, camTargetY, 0);
+  renderer.render(scene, camera);
+  composite();
+}
+// ?t=6 гэвэл Reels-ийн тэр агшинд зогсоно (шалгах/зураг авахад)
+const freezeT = parseFloat(qs.get('t'));
+if (!isNaN(freezeT)) { startReels(); const step = 1 / 60; let t = 0; while (t < freezeT) { frame(step); t += step; } }
+else if (qs.get('r') === '1') startReels();
+else if (!reduce) setTimeout(() => shake(0.7), 600);
+// ?cap=1: кадр бүрийг гаднаас алхуулна (жигд 24fps бичлэг гаргахад)
+if (qs.get('cap') === '1') { window.__step = dt => frame(dt); document.getElementById('stop').style.visibility = 'hidden'; }
+function loop(t) { if (window.__step) return; const dt = Math.min(.05, (t - prev) / 1000); prev = t; if (isNaN(freezeT)) frame(dt); else renderer.render(scene, camera); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+window.__ok = true;
+</script>
+</body>
+</html>
