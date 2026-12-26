@@ -1,0 +1,36 @@
+name: Кино пэйжид тавих
+
+# Гараар л ажиллана. Видео ба тайлбар bot-data салбарын films/ хавтаст байна.
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: 'Киноны нэр (films/<нэр>.mp4 ба films/<нэр>.txt)'
+        required: true
+        type: string
+      post:
+        description: 'Facebook-т тавих (сонгоогүй бол зөвхөн шалгана)'
+        type: boolean
+        default: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: bot-data
+          path: data
+          sparse-checkout: films
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Тавих
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          FILM_NAME: ${{ inputs.name }}
+          POST: ${{ inputs.post && '1' || '0' }}
+        run: node scripts/post-film.mjs
