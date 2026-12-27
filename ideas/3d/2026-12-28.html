@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D санаа · Попап цэсний ном · АриШоп</title>
+<style>
+  :root { --red:#b23a2e; --gold:#e2b45a; --ink:#fff6e8; --mute:rgba(255,246,232,.74); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; color: var(--ink); background: #22170f;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Inter", sans-serif; }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; z-index: 1; touch-action: pan-y; }
+  .vig { position: fixed; inset: 0; z-index: 2; pointer-events: none;
+    background: radial-gradient(120% 80% at 50% 30%, transparent 55%, rgba(10,6,3,.55) 100%); }
+  .ui { position: fixed; z-index: 4; }
+  .tag { top: 12px; left: 16px; font-size: 11px; letter-spacing: .1em; color: var(--mute); }
+  .tag b { color: var(--ink); letter-spacing: 0; font-size: 14px; margin-right: 6px; }
+  .note { top: 29px; left: 16px; font-size: 9.5px; color: rgba(255,246,232,.5); }
+  .dots { top: 14px; right: 14px; display: flex; gap: 5px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,246,232,.25); transition: background .3s, transform .3s; }
+  .dots i.on { background: var(--gold); transform: scale(1.35); }
+  .card { left: 14px; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); max-width: 470px; margin: 0 auto;
+    background: rgba(26,17,10,.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,246,232,.12); border-radius: 18px; padding: 14px 15px 13px; }
+  .card .in { transition: opacity .35s, transform .35s; }
+  .card .in.out { opacity: 0; transform: translateY(6px); }
+  .num { font-size: 11px; font-weight: 800; color: var(--gold); letter-spacing: .14em; }
+  .card h2 { margin: 4px 0 3px; font-size: 20px; line-height: 1.15; font-weight: 850; }
+  .card p { margin: 0; font-size: 13px; line-height: 1.42; color: var(--mute); }
+  .row { display: none; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .row.show { display: flex; }
+  button { font: inherit; font-size: 13px; font-weight: 800; border: 0; border-radius: 999px; padding: 10px 13px; cursor: pointer;
+    background: rgba(255,255,255,.12); color: var(--ink); }
+  button.main { background: var(--red); color: #fff; }
+  .hint { left: 50%; transform: translateX(-50%); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 150px); font-size: 11px; color: var(--mute);
+    transition: opacity .4s; pointer-events: none; white-space: nowrap; }
+  .fallback { position: fixed; inset: 0; z-index: 3; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px; color: var(--mute); }
+  #scroller section { height: 100vh; height: 100dvh; }
+  @media (min-aspect-ratio: 1/1) {
+    .card { left: 5vw; right: auto; bottom: 7vh; margin: 0; width: 380px; }
+    .hint { left: calc(5vw + 190px); bottom: calc(7vh + 160px); }
+  }
+  @media (prefers-reduced-motion: reduce) { .card .in, .dots i, .hint { transition: none; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="c" aria-label="Гүйлгэхэд нээгддэг 3D попап ном"></canvas>
+<div class="vig"></div>
+<div class="ui tag"><b>АриШоп</b>3D САНАА · 2026-12-28</div>
+<div class="ui note">Демо · хоолны зураг/бичлэг нь орлуулагч · хувцас нь сайтын жинхэнэ зураг</div>
+<div class="ui dots" id="dots"></div>
+<div class="ui hint" id="hint">↓ гүйлгэж номоо нээ</div>
+<div class="ui card" id="card"><div class="in" id="cardIn">
+  <div class="num" id="num"></div>
+  <h2 id="h"></h2>
+  <p id="t"></p>
+  <div class="row" id="row">
+    <button class="main" id="again">↺ Эхнээс үзэх</button>
+    <button id="close">Номоо хаах</button>
+  </div>
+</div></div>
+<div class="fallback" id="fb">Энэ төхөөрөмж дээр 3D (WebGL) ажиллахгүй байна.<br>Бодит хувилбарт энд ердийн зураг харагдана.</div>
+<main id="scroller"><section></section><section></section><section></section><section></section><section></section><section></section><section></section></main>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ---------- тохиргоо ---------- */
+const Q = new URLSearchParams(location.search);
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches || Q.get('rm') === '1';
+const FIXED_P = Q.has('p') ? parseFloat(Q.get('p')) : null;   // ?p=2.5 → тухайн цэгт зогсоно
+const VIDEO_URL = Q.get('v');                                   // ?v=<mp4> → гал тогооны жинхэнэ бичлэг
+const IMG = 'https://arishopkorea.vercel.app/garments/c463b0b7eb6f.png'; // Ханбог оффис даашинз (garments/index.json)
+const LAST = 6;            // p: 0..6
+const W = 1.5, D = 1.05;   // хуудасны өргөн, гүн (нэгж)
+const OPEN = THREE.MathUtils.degToRad(100);
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Inter", sans-serif';
+
+const CH = [
+  ['01 · НЭЭХ', 'Цэс биш — попап ном', 'Гүйлгэхэд ресторанаа танилцуулах цаасан ном нээгдэж, хуудас бүрээс дүрс босож ирнэ. Буцааж гүйлгэвэл эвхэгдэнэ.'],
+  ['02 · ГЭРИЙН АМТ', 'Тал нутгаас Сөүл хүртэл', 'Эхний хуудсанд уул, тал, гэр цаасаар босно. Ресторанынхаа түүхийг 1–2 өгүүлбэрээр энд бичнэ.'],
+  ['03 · ГАЛ ТОГОО', 'Бичлэг нь гүйлгэлтээр тоглоно', 'Дунд байгаа дэлгэц бол таны гал тогооны бичлэг: гүйлгэх хурдаар урагшилж, ухарна. Одоогоор орлуулагч.'],
+  ['04 · ЦЭС', 'Хоол бүр карт болж босно', 'Зураг, нэр, үнийг ресторанаас авна — бот зохиохгүй. Доорх нэрс зөвхөн жишээ.'],
+  ['05 · ХҮРГЭЛТ', 'Хуудсан дээгүүр зам урсана', 'Цаасан хотын дундуур хүргэлтийн зам зурагдаж, мотоцикл гарч ирнэ.'],
+  ['06 · ХОЁР БИЗНЕС, НЭГ НОМ', 'Ресторан × АриШоп', 'Сүүлийн хуудсанд АриШоп-ын жинхэнэ бараа. Ресторанаар орсон хүн дэлгүүр рүү, дэлгүүрээс ресторан руу орно.'],
+];
+
+/* ---------- туслах ---------- */
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const sm = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const back = x => { const s = 1.25; x = clamp(x) - 1; return 1 + x * x * ((s + 1) * x + s); };
+const PX = 380; // нэгж тутам пиксел
+function canv(wu, hu, draw) {
+  const c = document.createElement('canvas');
+  c.width = Math.round(wu * PX); c.height = Math.round(hu * PX);
+  const g = c.getContext('2d'); draw(g, c.width, c.height); return c;
+}
+function tex(c, flipV) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  if (flipV) { t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, -1); t.offset.set(0, 1); }
+  return t;
+}
+function grain(g, w, h, a = 0.05) {
+  const id = g.getImageData(0, 0, w, h), d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    const n = (Math.random() - 0.5) * 255 * a;
+    d[i] += n; d[i + 1] += n; d[i + 2] += n;
+  }
+  g.putImageData(id, 0, 0);
+}
+// цаасан хайчилбар: цагаан ирмэгтэй дүрс
+function cut(g, path, fill, edge = '#fbf4e4', lw = 7) {
+  g.save(); g.beginPath(); path(g);
+  g.lineJoin = 'round'; g.lineWidth = lw; g.strokeStyle = edge; g.stroke();
+  g.fillStyle = fill; g.fill(); g.restore();
+}
+function txt(g, s, x, y, size, color, weight = 800, align = 'center') {
+  g.font = `${weight} ${size}px ${FONT}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y);
+}
+function rrect(g, x, y, w, h, r) {
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function ornamentBorder(g, w, h, color, inset = 16) {
+  g.save(); g.strokeStyle = color; g.lineWidth = 3; g.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
+  g.lineWidth = 1.5; g.strokeRect(inset + 7, inset + 7, w - (inset + 7) * 2, h - (inset + 7) * 2);
+  // хээ: шатлалтай давталт
+  const step = 22; g.lineWidth = 2;
+  for (let x = inset + 20; x < w - inset - 20; x += step) {
+    g.beginPath(); g.moveTo(x, inset + 3); g.lineTo(x + 6, inset + 3); g.lineTo(x + 6, inset + 9); g.lineTo(x + 12, inset + 9); g.stroke();
+    g.beginPath(); g.moveTo(x, h - inset - 3); g.lineTo(x + 6, h - inset - 3); g.lineTo(x + 6, h - inset - 9); g.lineTo(x + 12, h - inset - 9); g.stroke();
+  }
+  g.restore();
+}
+function caption(g, s, color) { txt(g, s, 30, 34, 17, color, 800, 'left'); }
+
+/* ---------- renderer / scene ---------- */
+const canvas = document.getElementById('c');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+} catch (e) { document.getElementById('fb').style.display = 'flex'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#22170f');
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
+
+scene.add(new THREE.HemisphereLight('#fff4e2', '#4a3626', 1.45));
+const sun = new THREE.DirectionalLight('#fff0d4', 2.4);
+sun.position.set(-1.4, 3.0, 2.3);
+sun.target.position.set(0, 0.3, 0.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -1.4, right: 1.4, top: 1.6, bottom: -1.2, near: 0.5, far: 8 });
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+
+// ширээ
+const table = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshLambertMaterial({ color: '#4a3223' }));
+table.rotation.x = -Math.PI / 2; table.position.y = -0.052; table.receiveShadow = true; scene.add(table);
+
+/* ---------- хуудасны зургууд (5 нээлт) ---------- */
+const backArt = [], baseArt = [];
+// 0 · тал нутаг
+backArt[0] = canv(W, D, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#8fb9d6'); gr.addColorStop(1, '#f3e2c0');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < 9; i++) g.fillRect(0, h * 0.08 * i + 20, w, 2);
+  cut(g, g => { for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 2 ? 58 : 76; g.lineTo(w * 0.74 + Math.cos(a) * r, h * 0.3 + Math.sin(a) * r); } g.closePath(); }, '#e9a93a');
+  cut(g, g => g.arc(w * 0.74, h * 0.3, 44, 0, Math.PI * 2), '#f2c45a');
+  const cloud = (x, y, s) => cut(g, g => { g.arc(x, y, 20 * s, Math.PI, 0); g.arc(x + 28 * s, y - 8 * s, 26 * s, Math.PI, 0); g.arc(x + 58 * s, y, 18 * s, Math.PI, 0); g.closePath(); }, '#fffaf0', '#dfe9ef', 4);
+  cloud(w * 0.12, h * 0.26, 1.2); cloud(w * 0.42, h * 0.16, 0.9);
+  caption(g, 'I · ГЭРИЙН АМТ', '#2c4a66'); grain(g, w, h);
+});
+baseArt[0] = canv(W, D, (g, w, h) => {
+  g.fillStyle = '#86a85c'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#6d9147'; g.lineWidth = 3;
+  for (let i = 0; i < 260; i++) { const x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 3, y - 9); g.stroke(); }
+  g.strokeStyle = '#d9cfa4'; g.lineWidth = 16; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(w * 0.62, h * 0.05); g.bezierCurveTo(w * 0.4, h * 0.4, w * 0.75, h * 0.7, w * 0.45, h * 1.02); g.stroke();
+  grain(g, w, h);
+});
+// 1 · гал тогоо
+backArt[1] = canv(W, D, (g, w, h) => {
+  g.fillStyle = '#eadcc2'; g.fillRect(0, 0, w, h);
+  const ts = 44;
+  for (let y = h * 0.46; y < h; y += ts) for (let x = 0; x < w; x += ts) {
+    g.fillStyle = ((x / ts + y / ts) | 0) % 2 ? '#2b4c7e' : '#335a92'; g.fillRect(x + 1, y + 1, ts - 2, ts - 2);
+    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2; g.beginPath();
+    g.moveTo(x + ts / 2, y + 8); g.lineTo(x + ts - 8, y + ts / 2); g.lineTo(x + ts / 2, y + ts - 8); g.lineTo(x + 8, y + ts / 2); g.closePath(); g.stroke();
+  }
+  g.fillStyle = '#7a5235'; g.fillRect(30, h * 0.3, w - 60, 10);
+  const jar = (x, hh, c) => cut(g, g => rrect(g, x, h * 0.3 - hh, 46, hh, 8), c, '#fbf4e4', 4);
+  jar(60, 70, '#c9703c'); jar(120, 52, '#e2b45a'); jar(w - 170, 64, '#9a4b3b'); jar(w - 110, 46, '#6f8e5a');
+  caption(g, 'II · ГАЛ ТОГОО', '#7a5235'); grain(g, w, h);
+});
+baseArt[1] = canv(W, D, (g, w, h) => {
+  g.fillStyle = '#b27c4b'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 40; i++) {
+    g.strokeStyle = `rgba(90,55,30,${0.15 + Math.random() * 0.2})`; g.lineWidth = 1 + Math.random() * 2;
+    const y = Math.random() * h; g.beginPath(); g.moveTo(0, y);
+    for (let x = 0; x <= w; x += 40) g.lineTo(x, y + Math.sin(x * 0.01 + i) * 6); g.stroke();
+  }
+  grain(g, w, h);
+});
+// 2 · цэс
+backArt[2] = canv(W, D, (g, w, h) => {
+  g.fillStyle = '#7a5235'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#24392f'; g.fillRect(22, 22, w - 44, h - 44);
+  ornamentBorder(g, w, h, 'rgba(242,232,210,.55)', 34);
+  txt(g, 'ЦЭС', w / 2, h * 0.2, 64, '#f2e8d2', 900);
+  txt(g, 'жишээ · бодит цэсийг ресторанаас авна', w / 2, h * 0.31, 17, 'rgba(242,232,210,.7)', 600);
+  caption(g, 'III', '#f2e8d2'); grain(g, w, h, 0.07);
+});
+baseArt[2] = canv(W, D, (g, w, h) => {
+  g.fillStyle = '#a8322a'; g.fillRect(0, 0, w, h);
+  ornamentBorder(g, w, h, '#f1dcb2', 20); grain(g, w, h);
+});
+// 3 · хүргэлт
+backArt[3] = canv(W, D, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#1d2547'); gr.addColorStop(1, '#4b4677');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(255,246,220,${0.4 + Math.random() * 0.5})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h * 0.6, Math.random() * 2 + 0.6, 0, 7); g.fill(); }
+  cut(g, g => { g.arc(w * 0.2, h * 0.26, 40, 0, Math.PI * 2); }, '#f4e3b0', '#fbf4e4', 4);
+  g.fillStyle = gr; g.beginPath(); g.arc(w * 0.2 + 18, h * 0.26 - 10, 36, 0, Math.PI * 2); g.fill();
+  caption(g, 'IV · ХҮРГЭЛТ', '#f4e3b0'); grain(g, w, h);
+});
+baseArt[3] = canv(W, D, (g, w, h) => {
+  g.fillStyle = '#e6d8b8'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#cdbb94'; g.lineWidth = 9;
+  for (let x = 40; x < w; x += 90) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 20, h); g.stroke(); }
+  for (let y = 30; y < h; y += 80) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y - 14); g.stroke(); }
+  g.fillStyle = 'rgba(120,150,90,.35)'; g.fillRect(w * 0.08, h * 0.55, 120, 70); g.fillRect(w * 0.7, h * 0.15, 90, 60);
+  grain(g, w, h);
+});
+// 4 · төгсгөл
+backArt[4] = canv(W, D, (g, w, h) => {
+  g.fillStyle = '#f3e7d0'; g.fillRect(0, 0, w, h);
+  ornamentBorder(g, w, h, '#c9973f', 18);
+  g.strokeStyle = 'rgba(201,151,63,.35)'; g.lineWidth = 2;
+  for (let r = 40; r < 220; r += 26) { g.beginPath(); g.arc(w / 2, h * 1.05, r * 1.6, Math.PI, 0); g.stroke(); }
+  txt(g, 'Ресторан × АриШоп', w / 2, h * 0.17, 40, '#8e2a22', 900);
+  txt(g, 'Хоол — Сөүлд · Бараа — Солонгосоос Монгол руу 7–14 хоногт', w / 2, h * 0.27, 16, '#7a5235', 650);
+  grain(g, w, h);
+});
+baseArt[4] = canv(W, D, (g, w, h) => {
+  g.fillStyle = '#efe2c8'; g.fillRect(0, 0, w, h);
+  ornamentBorder(g, w, h, '#b23a2e', 18); grain(g, w, h);
+});
+const coverArt = canv(W, D, (g, w, h) => {
+  g.fillStyle = '#8e2a22'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+  ornamentBorder(g, w, h, '#e2b45a', 22);
+  // өлзий хээ (энгийн торон зангилаа)
+  g.save(); g.translate(w / 2, h * 0.36); g.rotate(Math.PI / 4); g.strokeStyle = '#e2b45a'; g.lineWidth = 6;
+  for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(-54, i * 22); g.lineTo(54, i * 22); g.stroke(); g.beginPath(); g.moveTo(i * 22, -54); g.lineTo(i * 22, 54); g.stroke(); }
+  g.restore();
+  txt(g, 'Монгол хоол', w / 2, h * 0.66, 56, '#f2cf7a', 900);
+  txt(g, 'Сөүл дэх манай ресторан · попап цэс', w / 2, h * 0.77, 19, 'rgba(242,207,122,.85)', 650);
+  txt(g, 'ЖИШЭЭ ДЕМО', w / 2, h * 0.86, 13, 'rgba(242,207,122,.6)', 800);
+});
+
+/* ---------- ном ---------- */
+const book = new THREE.Group(); scene.add(book);
+const mat = (map, extra = {}) => new THREE.MeshLambertMaterial(Object.assign({ map }, extra));
+// ёроол: хатуу хавтас + хуудасны давхарга
+const boardMat = new THREE.MeshLambertMaterial({ color: '#7e251e' });
+const pagesMat = new THREE.MeshLambertMaterial({ color: '#f1e6cf' });
+const baseBoard = new THREE.Mesh(new THREE.BoxGeometry(W + 0.06, 0.03, D + 0.04), boardMat);
+baseBoard.position.set(0, -0.037, D / 2); baseBoard.castShadow = baseBoard.receiveShadow = true; book.add(baseBoard);
+const baseBlock = new THREE.Mesh(new THREE.BoxGeometry(W, 0.02, D), pagesMat);
+baseBlock.position.set(0, -0.011, D / 2); baseBlock.receiveShadow = true; book.add(baseBlock);
+const baseTex = baseArt.map(c => tex(c));
+const basePage = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2).translate(0, 0, D / 2), mat(baseTex[0]));
+basePage.receiveShadow = true; book.add(basePage);
+
+// арын хуудас (нугаснаас эргэдэг) — хаалттай үед хавтас болно
+const hinge = new THREE.Group(); book.add(hinge);
+const innerGeo = new THREE.PlaneGeometry(W, D).translate(0, D / 2, 0).rotateX(Math.PI / 2); // z: 0..D, нүүр нь доош
+const backTex = backArt.map(c => tex(c));
+const backPage = new THREE.Mesh(innerGeo, mat(backTex[0]));
+backPage.position.y = 0.012; backPage.receiveShadow = true; hinge.add(backPage);
+const backBoard = new THREE.Mesh(new THREE.BoxGeometry(W + 0.06, 0.024, D + 0.04), boardMat);
+backBoard.position.set(0, 0.026, D / 2); backBoard.castShadow = true; hinge.add(backBoard);
+const cover = new THREE.Mesh(innerGeo, mat(tex(coverArt, true), { side: THREE.BackSide }));
+cover.position.y = 0.0385; hinge.add(cover);
+
+// эргэдэг навч (хуудас эргүүлэх)
+const SEG = 24;
+const leafGeo = new THREE.PlaneGeometry(W, D, 1, SEG);
+const leafFrontMat = mat(backTex[1]);                                   // босоход харагдах тал
+const baseTexFlip = baseArt.map(c => tex(c, true));
+const leafBackMat = mat(baseTexFlip[0], { side: THREE.BackSide });      // хэвтэж байхад дээш харсан тал
+const leafF = new THREE.Mesh(leafGeo, leafFrontMat), leafB = new THREE.Mesh(leafGeo, leafBackMat);
+leafF.castShadow = true; leafF.receiveShadow = leafB.receiveShadow = true;
+leafF.visible = leafB.visible = false; book.add(leafF, leafB);
+const leafPts = new Float32Array((SEG + 1) * 2);
+function setLeaf(u) {
+  const A = u * OPEN, curl = 0.95 * Math.sin(Math.PI * u), ds = D / SEG;
+  let y = 0.008 * (1 - u), z = 0; leafPts[0] = y; leafPts[1] = z;
+  for (let k = 1; k <= SEG; k++) {
+    const s = (k - 0.5) / SEG, a = Math.max(0, A - curl * s * s);
+    y += Math.sin(a) * ds; z += Math.cos(a) * ds;
+    leafPts[k * 2] = y; leafPts[k * 2 + 1] = z;
+  }
+  const pos = leafGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const row = Math.floor(i / 2), k = SEG - row;
+    pos.setXYZ(i, (i % 2 ? 0.5 : -0.5) * W, leafPts[k * 2], leafPts[k * 2 + 1]);
+  }
+  pos.needsUpdate = true; leafGeo.computeVertexNormals(); leafGeo.computeBoundingSphere();
+}
+
+/* ---------- босдог дүрсүүд ---------- */
+const spreads = [[], [], [], [], []];
+const extras = [];
+let pieceCount = 0;
+function piece(s, c, w, h, x, z, lag, opts = {}) {
+  const t = tex(c);
+  const m = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0), m);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t, alphaTest: 0.5 });
+  const pivot = new THREE.Group();
+  pivot.position.set(x, 0.003 + (pieceCount++ % 6) * 0.0015, z);
+  pivot.add(mesh); pivot.userData = { lag, h }; pivot.visible = false;
+  book.add(pivot); spreads[s].push(pivot);
+  return pivot;
+}
+// 0 · уул, тал, гэр
+piece(0, canv(1.42, 0.5, (g, w, h) => {
+  cut(g, g => { g.moveTo(4, h); const pk = [[0.0, 0.62], [0.12, 0.3], [0.24, 0.55], [0.38, 0.1], [0.52, 0.5], [0.66, 0.22], [0.8, 0.52], [0.9, 0.34], [1, 0.6]];
+    pk.forEach(([a, b]) => g.lineTo(4 + a * (w - 8), b * h + 4)); g.lineTo(w - 4, h); g.closePath(); }, '#4f6f95');
+  cut(g, g => { g.moveTo(0.38 * (w - 8) + 4 - 34, 0.1 * h + 4 + 40); g.lineTo(0.38 * (w - 8) + 4, 0.1 * h + 4); g.lineTo(0.38 * (w - 8) + 4 + 32, 0.1 * h + 4 + 38); g.lineTo(0.38 * (w - 8) + 4, 0.1 * h + 30); g.closePath(); }, '#f6f2ea', '#f6f2ea', 2);
+  cut(g, g => { const x = 0.66 * (w - 8) + 4, y = 0.22 * h + 4; g.moveTo(x - 26, y + 32); g.lineTo(x, y); g.lineTo(x + 26, y + 32); g.lineTo(x, y + 22); g.closePath(); }, '#f6f2ea', '#f6f2ea', 2);
+  grain(g, w, h);
+}), 1.42, 0.5, 0, 0.1, 0);
+piece(0, canv(1.42, 0.28, (g, w, h) => {
+  cut(g, g => { g.moveTo(4, h); g.lineTo(4, h * 0.5); g.bezierCurveTo(w * 0.2, h * 0.05, w * 0.35, h * 0.2, w * 0.5, h * 0.45);
+    g.bezierCurveTo(w * 0.65, h * 0.1, w * 0.85, h * 0.15, w - 4, h * 0.4); g.lineTo(w - 4, h); g.closePath(); }, '#5f8d43');
+  grain(g, w, h);
+}), 1.42, 0.28, 0, 0.34, 0.12);
+piece(0, canv(0.58, 0.46, (g, w, h) => {
+  const bx = w * 0.12, bw = w * 0.76, by = h * 0.46, bh = h * 0.5;
+  cut(g, g => { g.moveTo(bx, by); g.quadraticCurveTo(w / 2, -h * 0.02, bx + bw, by); g.closePath(); }, '#f7f1e3');
+  cut(g, g => rrect(g, bx, by - 2, bw, bh, 6), '#f7f1e3');
+  g.strokeStyle = '#b23a2e'; g.lineWidth = 5; g.beginPath(); g.moveTo(bx + 4, by + 10); g.lineTo(bx + bw - 4, by + 10); g.stroke();
+  g.strokeStyle = 'rgba(120,80,50,.35)'; g.lineWidth = 2;
+  for (let x = bx + 12; x < bx + bw; x += 16) { g.beginPath(); g.moveTo(x, by + 18); g.lineTo(x + 10, by + bh - 6); g.stroke(); }
+  g.strokeStyle = 'rgba(120,80,50,.3)'; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(w / 2, h * 0.08); g.lineTo(bx + bw * i / 6, by); g.stroke(); }
+  cut(g, g => g.arc(w / 2, h * 0.1, 10, 0, Math.PI * 2), '#e2b45a', '#f7f1e3', 3);
+  cut(g, g => rrect(g, w / 2 - 22, by + bh * 0.32, 44, bh * 0.66, 4), '#b23a2e', '#e2b45a', 4);
+  g.strokeStyle = '#e2b45a'; g.lineWidth = 2; g.strokeRect(w / 2 - 12, by + bh * 0.44, 24, 22);
+  grain(g, w, h);
+}), 0.58, 0.46, 0.2, 0.5, 0.24);
+
+// 1 · гал тогоо: бичлэгийн дэлгэц, тогоо, гурилын банз
+const screenPivot = piece(1, canv(0.9, 0.64, (g, w, h) => {
+  cut(g, g => rrect(g, 6, 6, w - 12, h - 12, 18), '#f3e7d0');
+  g.fillStyle = '#b23a2e'; g.fillRect(24, h - 46, w - 48, 3);
+  txt(g, 'ГАЛ ТОГООНЫ БИЧЛЭГ · гүйлгэхэд тоглоно', w / 2, h - 26, 15, '#7a5235', 800);
+  g.clearRect(30, 30, w - 60, h - 92); // дэлгэцийн нүх
+  grain(g, w, h);
+}), 0.9, 0.64, 0.02, 0.16, 0);
+const vc = document.createElement('canvas'); vc.width = 512; vc.height = 300;
+const vg = vc.getContext('2d');
+const vTex = new THREE.CanvasTexture(vc); vTex.colorSpace = THREE.SRGBColorSpace;
+let videoEl = null, videoTex = null, lastVT = -1;
+function drawPlaceholder(t) {
+  const w = vc.width, h = vc.height;
+  vg.fillStyle = '#1c1916'; vg.fillRect(0, 0, w, h);
+  vg.save(); vg.translate(w / 2, h * 0.46); vg.rotate(t * Math.PI * 2);
+  vg.fillStyle = '#efe4cf'; vg.beginPath(); vg.arc(0, 0, 70, 0, Math.PI * 2); vg.fill();
+  vg.strokeStyle = 'rgba(160,120,80,.45)'; vg.lineWidth = 3;
+  for (let i = 0; i < 6; i++) { vg.beginPath(); vg.arc(0, 0, 18 + i * 9, i, i + 2.2); vg.stroke(); }
+  vg.restore();
+  vg.setLineDash([10, 8]); vg.strokeStyle = 'rgba(242,232,210,.5)'; vg.lineWidth = 3; vg.strokeRect(10, 10, w - 20, h - 20); vg.setLineDash([]);
+  txt(vg, 'ОРЛУУЛАГЧ', w / 2, 34, 20, '#e2b45a', 900);
+  txt(vg, 'энд таны гал тогооны бичлэг орно', w / 2, h - 64, 17, 'rgba(242,232,210,.85)', 650);
+  vg.fillStyle = 'rgba(242,232,210,.25)'; vg.fillRect(40, h - 36, w - 80, 6);
+  vg.fillStyle = '#b23a2e'; vg.fillRect(40, h - 36, (w - 80) * t, 6);
+  const sec = (t * 8).toFixed(1);
+  txt(vg, `${sec} / 8.0 сек · кадр ${Math.round(t * 240)}/240`, w - 44, h - 50, 12, 'rgba(242,232,210,.7)', 650, 'right');
+  vTex.needsUpdate = true;
+}
+drawPlaceholder(0);
+const screenMat = new THREE.MeshBasicMaterial({ map: vTex });
+const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.9 * (1 - 60 / (0.9 * PX)), 0.64 - 92 / PX), screenMat);
+screen.position.set(0, (0.64 * PX - 30 - (0.64 * PX - 92) / 2) / PX, -0.002);
+screenPivot.add(screen);
+if (VIDEO_URL) {
+  videoEl = document.createElement('video');
+  Object.assign(videoEl, { muted: true, playsInline: true, preload: 'auto', crossOrigin: 'anonymous', src: VIDEO_URL });
+  videoEl.addEventListener('loadeddata', () => {
+    videoTex = new THREE.VideoTexture(videoEl); videoTex.colorSpace = THREE.SRGBColorSpace;
+    screenMat.map = videoTex; screenMat.needsUpdate = true;
+  });
+}
+function scrubVideo(t) {
+  if (videoEl && videoTex && videoEl.duration) {
+    const target = t * (videoEl.duration - 0.05);
+    if (!videoEl.seeking && Math.abs(videoEl.currentTime - target) > 0.03) videoEl.currentTime = target;
+  } else if (Math.abs(t - lastVT) > 0.004) { lastVT = t; drawPlaceholder(t); }
+}
+const pot = piece(1, canv(0.46, 0.36, (g, w, h) => {
+  cut(g, g => { g.moveTo(w * 0.3, h); g.lineTo(w * 0.38, h * 0.78); g.lineTo(w * 0.62, h * 0.78); g.lineTo(w * 0.7, h); g.closePath(); }, '#e0782f', '#f2c45a', 5);
+  cut(g, g => { g.moveTo(w * 0.1, h * 0.22); g.lineTo(w * 0.9, h * 0.22); g.quadraticCurveTo(w * 0.92, h * 0.8, w / 2, h * 0.82); g.quadraticCurveTo(w * 0.08, h * 0.8, w * 0.1, h * 0.22); g.closePath(); }, '#2f2b28');
+  cut(g, g => rrect(g, w * 0.04, h * 0.16, w * 0.92, h * 0.1, 8), '#3d3834');
+  g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 5; g.beginPath(); g.arc(w * 0.36, h * 0.46, 34, Math.PI * 0.9, Math.PI * 1.25); g.stroke();
+  grain(g, w, h);
+}), 0.46, 0.36, -0.44, 0.6, 0.15);
+piece(1, canv(0.46, 0.16, (g, w, h) => {
+  cut(g, g => rrect(g, 6, h * 0.25, w - 12, h * 0.7, 14), '#c48a55');
+  for (let i = 0; i < 4; i++) cut(g, g => { g.ellipse(w * (0.2 + i * 0.2), h * 0.45, 22, 12, 0, 0, Math.PI * 2); }, '#f6efe2', '#e8dcc6', 3);
+  grain(g, w, h);
+}), 0.46, 0.16, 0.42, 0.72, 0.25);
+// уур
+const puffTex = tex(canv(0.3, 0.3, (g, w, h) => {
+  const gr = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.55, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+}));
+const steam = [];
+for (let i = 0; i < 7; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0 }));
+  sp.userData.phase = i / 7; sp.visible = false; book.add(sp); steam.push(sp);
+}
+
+// 2 · цэсний картууд
+const dish = (name, s) => canv(0.4, 0.5, (g, w, h) => {
+  cut(g, g => rrect(g, 6, 6, w - 12, h - 12, 16), '#fbf4e4', '#e2b45a', 6);
+  g.fillStyle = '#efe6d4'; g.beginPath(); g.arc(w / 2, h * 0.4, w * 0.34, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#d9cbb0'; g.lineWidth = 4; g.stroke();
+  g.setLineDash([8, 6]); g.strokeStyle = '#b8a888'; g.lineWidth = 2; g.beginPath(); g.arc(w / 2, h * 0.4, w * 0.24, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+  txt(g, 'ЗУРАГ ЭНД', w / 2, h * 0.4, 13, '#a08f70', 800);
+  txt(g, name, w / 2, h * 0.76, 24, '#3a2a20', 900);
+  txt(g, '(жишээ)', w / 2, h * 0.85, 12, '#8a7860', 700);
+  txt(g, 'ОРЛУУЛАГЧ', w / 2, h * 0.93, 9, '#b23a2e', 800);
+});
+piece(2, dish('Бууз'), 0.4, 0.5, -0.5, 0.3, 0);
+piece(2, dish('Хуушуур'), 0.4, 0.5, 0, 0.42, 0.1);
+piece(2, dish('Цуйван'), 0.4, 0.5, 0.5, 0.3, 0.2);
+piece(2, canv(0.24, 0.13, (g, w, h) => {
+  cut(g, g => { g.moveTo(10, h * 0.25); g.lineTo(w - 10, h * 0.25); g.quadraticCurveTo(w - 14, h - 6, w / 2, h - 6); g.quadraticCurveTo(14, h - 6, 10, h * 0.25); g.closePath(); }, '#f4f1ea');
+  g.strokeStyle = '#2b4c7e'; g.lineWidth = 4; g.beginPath(); g.moveTo(18, h * 0.42); g.lineTo(w - 18, h * 0.42); g.stroke();
+}), 0.24, 0.13, -0.05, 0.82, 0.3);
+
+// 3 · хот, мотоцикл, зам
+piece(3, canv(1.42, 0.52, (g, w, h) => {
+  const bs = [[0, 0.5], [0.07, 0.35], [0.15, 0.6], [0.22, 0.25], [0.3, 0.45], [0.38, 0.3], [0.47, 0.55], [0.55, 0.05], [0.6, 0.4], [0.68, 0.28], [0.77, 0.5], [0.85, 0.32], [0.93, 0.45]];
+  bs.forEach(([a, b], i) => {
+    const x = 4 + a * (w - 8), bw = (w - 8) * 0.075, y = 8 + b * (h - 8);
+    if (i === 7) { cut(g, g => { g.moveTo(x + bw * 0.35, y); g.lineTo(x + bw * 0.65, y); g.lineTo(x + bw * 0.75, h); g.lineTo(x + bw * 0.25, h); g.closePath(); }, '#2b2f52', '#9aa3d8', 4);
+      g.fillStyle = '#9aa3d8'; g.fillRect(x + bw / 2 - 1.5, y - 26, 3, 26); return; }
+    cut(g, g => g.rect(x, y, bw, h - y), i % 2 ? '#2b2f52' : '#353a63', '#9aa3d8', 3);
+    g.fillStyle = 'rgba(242,207,122,.85)';
+    for (let yy = y + 12; yy < h - 10; yy += 18) for (let xx = x + 8; xx < x + bw - 8; xx += 14) if (Math.random() > 0.45) g.fillRect(xx, yy, 6, 8);
+  });
+}), 1.42, 0.52, 0, 0.1, 0);
+piece(3, canv(0.52, 0.36, (g, w, h) => {
+  cut(g, g => rrect(g, w * 0.5, h * 0.08, w * 0.4, h * 0.38, 8), '#e2b45a');
+  g.strokeStyle = '#8e2a22'; g.lineWidth = 3; g.beginPath(); g.arc(w * 0.7, h * 0.3, 14, 0, Math.PI); g.stroke();
+  g.fillStyle = '#8e2a22'; g.fillRect(w * 0.7 - 20, h * 0.29, 40, 3);
+  cut(g, g => { g.moveTo(w * 0.12, h * 0.72); g.lineTo(w * 0.22, h * 0.36); g.lineTo(w * 0.3, h * 0.36); g.lineTo(w * 0.36, h * 0.56); g.lineTo(w * 0.86, h * 0.5);
+    g.lineTo(w * 0.92, h * 0.72); g.closePath(); }, '#b23a2e');
+  cut(g, g => rrect(g, w * 0.17, h * 0.26, w * 0.12, h * 0.06, 4), '#3a2a20', '#fbf4e4', 3);
+  [0.22, 0.8].forEach(a => cut(g, g => g.arc(w * a, h * 0.8, h * 0.15, 0, Math.PI * 2), '#2a2420'));
+  [0.22, 0.8].forEach(a => cut(g, g => g.arc(w * a, h * 0.8, h * 0.05, 0, Math.PI * 2), '#cfc6b4', '#cfc6b4', 1));
+  grain(g, w, h);
+}), 0.52, 0.36, -0.28, 0.6, 0.2);
+piece(3, canv(0.12, 0.18, (g, w, h) => {
+  cut(g, g => { g.arc(w / 2, h * 0.32, w * 0.36, Math.PI * 0.85, Math.PI * 0.15); g.lineTo(w / 2, h - 4); g.closePath(); }, '#b23a2e');
+  cut(g, g => g.arc(w / 2, h * 0.32, w * 0.14, 0, Math.PI * 2), '#fbf4e4', '#fbf4e4', 1);
+}), 0.12, 0.18, 0.5, 0.36, 0.35);
+// зам (хуудсан дээр хэвтэх тууз, бүтэц нь урсана)
+const roadTex = tex(canv(0.2, 0.4, (g, w, h) => {
+  g.fillStyle = '#3d3631'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fbf4e4'; g.fillRect(4, 0, 5, h); g.fillRect(w - 9, 0, 5, h);
+  g.fillStyle = '#e2b45a'; g.fillRect(w / 2 - 5, h * 0.1, 10, h * 0.4);
+}));
+roadTex.wrapT = THREE.RepeatWrapping;
+const RN = 64, roadW = 0.075;
+const roadGeo = new THREE.BufferGeometry();
+{
+  const P0 = [0.62, 1.0], P1 = [0.75, 0.55], P2 = [-0.2, 0.75], P3 = [0.5, 0.36];
+  const bz = (t, i) => { const m = 1 - t; return m * m * m * P0[i] + 3 * m * m * t * P1[i] + 3 * m * t * t * P2[i] + t * t * t * P3[i]; };
+  const pos = [], uv = [], idx = []; let len = 0, prev = null;
+  for (let k = 0; k <= RN; k++) {
+    const t = k / RN, x = bz(t, 0), z = bz(t, 1);
+    const t2 = Math.min(1, t + 0.001), t1 = Math.max(0, t - 0.001);
+    let dx = bz(t2, 0) - bz(t1, 0), dz = bz(t2, 1) - bz(t1, 1); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    if (prev) len += Math.hypot(x - prev[0], z - prev[1]); prev = [x, z];
+    pos.push(x - dz * roadW / 2, 0.006, z + dx * roadW / 2, x + dz * roadW / 2, 0.006, z - dx * roadW / 2);
+    uv.push(0, len * 6, 1, len * 6);
+    if (k < RN) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  roadGeo.setIndex(idx); roadGeo.computeVertexNormals();
+}
+const road = new THREE.Mesh(roadGeo, new THREE.MeshLambertMaterial({ map: roadTex, side: THREE.DoubleSide }));
+road.receiveShadow = true; road.visible = false; book.add(road);
+
+// 4 · АриШоп-ын бараа + хоолны карт + бэлэг
+const garmentPivot = piece(4, canv(0.54, 0.76, (g, w, h) => {
+  cut(g, g => rrect(g, 6, 6, w - 12, h - 12, 16), '#fffaf0', '#e2b45a', 6);
+  g.fillStyle = '#f1e8d6'; g.fillRect(22, 22, w - 44, h - 110);
+  txt(g, 'АриШоп', w / 2, h - 66, 22, '#b23a2e', 900);
+  txt(g, 'Ханбог оффис даашинз', w / 2, h - 38, 15, '#3a2a20', 750);
+  grain(g, w, h, 0.03);
+}), 0.54, 0.76, 0.36, 0.3, 0.1);
+const gMat = new THREE.MeshLambertMaterial({ transparent: true, alphaTest: 0.05, side: THREE.DoubleSide, opacity: 0 });
+const gMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), gMat);
+gMesh.position.z = 0.006; gMesh.scale.set(0.001, 0.001, 1); garmentPivot.add(gMesh);
+{
+  const loader = new THREE.TextureLoader(); loader.setCrossOrigin('anonymous');
+  loader.load(IMG, t => {
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const iw = (t.image && t.image.width) || 1, ih = (t.image && t.image.height) || 1, a = iw / ih;
+    const bw = 0.42, bh = (0.76 * PX - 110) / PX - 0.03;
+    let w = bw, h = bw / a; if (h > bh) { h = bh; w = bh * a; }
+    gMat.map = t; gMat.opacity = 1; gMat.needsUpdate = true;
+    gMesh.scale.set(w, h, 1); gMesh.position.y = 0.76 - 22 / PX - (bh + 0.03) / 2;
+  });
+}
+piece(4, canv(0.44, 0.46, (g, w, h) => {
+  cut(g, g => rrect(g, 6, 6, w - 12, h - 12, 16), '#fbf4e4', '#b23a2e', 6);
+  g.fillStyle = '#efe6d4'; g.beginPath(); g.arc(w / 2, h * 0.42, w * 0.32, 0, Math.PI * 2); g.fill();
+  g.setLineDash([8, 6]); g.strokeStyle = '#b8a888'; g.lineWidth = 2; g.beginPath(); g.arc(w / 2, h * 0.42, w * 0.22, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+  txt(g, 'ОРЛУУЛАГЧ', w / 2, h * 0.42, 12, '#a08f70', 800);
+  txt(g, 'Таны хоолны зураг', w / 2, h * 0.84, 14, '#3a2a20', 850);
+}), 0.44, 0.46, -0.38, 0.36, 0);
+piece(4, canv(0.3, 0.27, (g, w, h) => {
+  cut(g, g => rrect(g, w * 0.12, h * 0.34, w * 0.76, h * 0.62, 6), '#b23a2e');
+  cut(g, g => rrect(g, w * 0.06, h * 0.22, w * 0.88, h * 0.16, 5), '#c9473a');
+  g.fillStyle = '#e2b45a'; g.fillRect(w / 2 - 8, h * 0.22, 16, h * 0.74);
+  cut(g, g => { g.ellipse(w / 2 - 20, h * 0.15, 20, 11, -0.4, 0, Math.PI * 2); }, '#e2b45a', '#fbf4e4', 3);
+  cut(g, g => { g.ellipse(w / 2 + 20, h * 0.15, 20, 11, 0.4, 0, Math.PI * 2); }, '#e2b45a', '#fbf4e4', 3);
+}), 0.3, 0.27, -0.02, 0.74, 0.25);
+
+/* ---------- төлөв (p → ном) ---------- */
+function stateAt(p) {
+  const open = sm((p - 0.08) / 0.82);
+  const st = { open, spread: 0, turn: null, rise: [0, 0, 0, 0, 0], video: 0, road: 0, end: p >= 5.35 };
+  for (let k = 0; k < 4; k++) {
+    const a = k + 1.6, b = k + 2.18;
+    if (p >= b) { st.spread = k + 1; continue; }
+    if (p > a) st.turn = { from: k, t: (p - a) / (b - a) };
+    break;
+  }
+  if (st.turn) {
+    const { from, t } = st.turn;
+    st.rise[from] = 1 - sm(t / 0.28);
+    st.turn.u = sm((t - 0.26) / 0.52);
+    st.rise[from + 1] = sm((t - 0.74) / 0.26);
+  } else {
+    st.rise[st.spread] = st.spread === 0 ? sm((open - 0.25) / 0.7) : 1;
+  }
+  st.video = clamp((p - 2.2) / 0.95);
+  return st;
+}
+let shownBase = -1, shownBack = -1, shownLeaf = -1;
+function setBase(i) { if (i !== shownBase) { basePage.material.map = baseTex[i]; basePage.material.needsUpdate = true; shownBase = i; } }
+function setBack(i) { if (i !== shownBack) { backPage.material.map = backTex[i]; backPage.material.needsUpdate = true; shownBack = i; } }
+function setLeafArt(from) {
+  if (from === shownLeaf) return; shownLeaf = from;
+  leafFrontMat.map = backTex[from + 1]; leafBackMat.map = baseTexFlip[from];
+  leafFrontMat.needsUpdate = leafBackMat.needsUpdate = true;
+}
+let clock = 0;
+function apply(st, dt) {
+  hinge.rotation.x = -st.open * OPEN;
+  // хуудасны зураг
+  let base = st.spread, backI = st.spread;
+  if (st.turn) {
+    const { from, u } = st.turn;
+    base = u > 0 ? from + 1 : from; backI = u >= 1 ? from + 1 : from;
+    const show = u > 0 && u < 1;
+    leafF.visible = leafB.visible = show;
+    if (show) { setLeafArt(from); setLeaf(u); }
+  } else leafF.visible = leafB.visible = false;
+  setBase(base); setBack(backI);
+  // дүрсүүд босох
+  spreads.forEach((list, s) => list.forEach(pv => {
+    const r = st.rise[s], lag = pv.userData.lag;
+    const ri = clamp((r - lag * 0.6) / (1 - lag * 0.6));
+    pv.visible = ri > 0.001;
+    pv.rotation.x = (Math.PI / 2) * (1 - (RM ? sm(ri) : back(ri)));
+  }));
+  // уур
+  const sr = st.rise[1];
+  steam.forEach((sp, i) => {
+    const f = RM ? sp.userData.phase : (clock * 0.16 + sp.userData.phase) % 1;
+    sp.visible = sr > 0.6;
+    const k = sm((sr - 0.6) / 0.4);
+    sp.position.set(pot.position.x + Math.sin(f * 6 + i) * 0.04, 0.38 + f * 0.5, pot.position.z + 0.02);
+    const sc = 0.08 + f * 0.16; sp.scale.set(sc, sc, sc);
+    sp.material.opacity = Math.sin(Math.PI * f) * 0.75 * k;
+  });
+  // бичлэг
+  if (st.rise[1] > 0) scrubVideo(st.video);
+  // зам
+  const rr = st.rise[3];
+  road.visible = rr > 0.01;
+  if (road.visible) {
+    roadGeo.setDrawRange(0, Math.floor(RN * sm(rr)) * 6);
+    if (!RM) roadTex.offset.y -= dt * 0.6;
+  }
+}
+
+/* ---------- камер ---------- */
+let dist = 6, portrait = true;
+const T = new THREE.Vector3(0, 0.5, 0.42);
+function fit() {
+  const w = innerWidth, h = innerHeight, a = w / h;
+  renderer.setSize(w, h, false);
+  camera.aspect = a; portrait = a < 0.95;
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const halfW = 0.98, halfH = 0.8;
+  if (portrait) {
+    dist = Math.max(halfW / (tanV * a), halfH / (tanV * 0.62));
+    camera.setViewOffset(w, h, 0, h * 0.15, w, h);      // номыг дээд хэсэгт, текстийг доор
+  } else {
+    dist = Math.max(halfW / (tanV * a * 0.72), halfH / (tanV * 0.9));
+    camera.setViewOffset(w, h, w > 900 ? -w * 0.16 : 0, 0, w, h); // номыг баруун тийш
+  }
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', fit); fit();
+let az = 0, el = 0, azT = 0, elT = 0;
+addEventListener('pointermove', e => {
+  if (RM) return;
+  azT = (e.clientX / innerWidth - 0.5) * 0.22; elT = (e.clientY / innerHeight - 0.5) * -0.08;
+}, { passive: true });
+function placeCamera(open) {
+  const e = THREE.MathUtils.degToRad(lerp(52, 25, open)) + el, d = dist * lerp(0.92, 1, open);
+  const idle = RM ? 0 : Math.sin(clock * 0.35) * 0.035;
+  camera.position.set(T.x + Math.sin(az + idle) * Math.cos(e) * d, T.y + Math.sin(e) * d, T.z + Math.cos(az + idle) * Math.cos(e) * d);
+  camera.lookAt(T);
+}
+
+/* ---------- UI ---------- */
+const dotsEl = document.getElementById('dots');
+CH.forEach(() => dotsEl.appendChild(document.createElement('i')));
+const elIn = document.getElementById('cardIn'), elNum = document.getElementById('num'), elH = document.getElementById('h'), elTx = document.getElementById('t');
+const row = document.getElementById('row'), hint = document.getElementById('hint');
+let shownCh = -1, swapTimer = 0;
+function setChapter(i) {
+  if (i === shownCh) return; shownCh = i;
+  [...dotsEl.children].forEach((d, k) => d.classList.toggle('on', k === i));
+  const fill = () => { elNum.textContent = CH[i][0]; elH.textContent = CH[i][1]; elTx.textContent = CH[i][2]; row.classList.toggle('show', i === 5); elIn.classList.remove('out'); };
+  if (RM) return fill();
+  elIn.classList.add('out'); clearTimeout(swapTimer); swapTimer = setTimeout(fill, 220);
+}
+document.getElementById('again').onclick = () => scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' });
+document.getElementById('close').onclick = () => scrollTo({ top: 0, behavior: 'auto' });
+
+const scrollP = () => clamp(scrollY / innerHeight, 0, LAST);
+let pT = FIXED_P ?? scrollP(), pS = pT, last = performance.now();
+addEventListener('scroll', () => { if (FIXED_P === null) pT = scrollP(); }, { passive: true });
+if (FIXED_P !== null) scrollTo(0, FIXED_P * innerHeight);
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
+  pS = RM ? pT : pS + (pT - pS) * (1 - Math.pow(0.0009, dt));
+  if (Math.abs(pT - pS) < 1e-4) pS = pT;
+  az += (azT - az) * 0.06; el += (elT - el) * 0.06;
+  const st = stateAt(pS);
+  apply(st, dt);
+  placeCamera(st.open);
+  setChapter(Math.min(5, Math.floor(pS + 0.0001)));
+  hint.style.opacity = pS < 0.15 ? 1 : 0;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__ready = true;
+</script>
+</body>
+</html>
