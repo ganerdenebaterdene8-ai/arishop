@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D санаа · 3D хэмжээ тааруулагч · АриШоп</title>
+<style>
+  :root { --red:#D32F3C; --ink:#2a211b; --mute:rgba(42,33,27,.68); --bg:#efe6da; --ok:#2f9a6a; --tight:#e0a032; --bad:#d64545; --loose:#4a7fd0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  canvas#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: pan-y; cursor: grab; }
+  .tag { position: fixed; top: 14px; left: 16px; z-index: 4; font-size: 12px; letter-spacing: .08em; color: var(--mute); }
+  .tag b { color: var(--ink); letter-spacing: 0; font-size: 15px; margin-right: 6px; }
+  .note { position: fixed; left: 16px; top: 34px; z-index: 4; font-size: 10px; color: rgba(42,33,27,.45); max-width: 70vw; }
+  .bar { position: fixed; left: 0; top: 0; height: 3px; background: var(--red); z-index: 5; width: 0; }
+  main { position: relative; z-index: 2; pointer-events: none; }
+  section { height: 115vh; }
+  section:first-child { height: 100vh; }
+  .shade { position: fixed; left: 0; right: 0; bottom: 0; height: 40vh; background: linear-gradient(rgba(239,230,218,0), rgba(239,230,218,.96) 34%); pointer-events: none; z-index: 1; }
+  .card { position: fixed; left: 18px; right: 18px; bottom: 4vh; z-index: 3; max-width: 440px; opacity: 0; transform: translateY(14px); transition: opacity .35s, transform .35s; pointer-events: none; }
+  .card.on { opacity: 1; transform: none; pointer-events: auto; }
+  .num { font-size: 12px; font-weight: 800; color: var(--red); letter-spacing: .14em; }
+  h2 { margin: 6px 0 8px; font-size: clamp(25px, 7.2vw, 44px); line-height: 1.05; font-weight: 900; letter-spacing: -.02em; }
+  p { margin: 0; font-size: 15px; line-height: 1.42; color: var(--mute); }
+  .small { font-size: 12px; margin-top: 8px; color: rgba(42,33,27,.55); }
+  .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 14px; font-weight: 700; }
+  .row label { width: 92px; flex: none; }
+  .row output { width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { flex: 1; accent-color: var(--red); height: 28px; }
+  .sizes { display: flex; gap: 8px; margin-top: 12px; }
+  .sizes button { flex: 1; height: 44px; border-radius: 12px; border: 2px solid rgba(42,33,27,.2); background: #fff8; font: 800 16px system-ui, sans-serif; color: var(--ink); }
+  .sizes button.on { border-color: var(--red); background: var(--red); color: #fff; }
+  .sizes button .rec { display: block; font-size: 9px; font-weight: 700; letter-spacing: .06em; margin-top: -2px; }
+  .item { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .item img { width: 46px; height: 54px; object-fit: contain; background: #fff9; border-radius: 10px; }
+  .item span { font-size: 13px; font-weight: 700; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; font-size: 12px; font-weight: 700; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .cta { display: inline-block; margin-top: 12px; padding: 13px 22px; border-radius: 999px; background: var(--red); color: #fff; font-weight: 800; text-decoration: none; }
+  .hint { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4; font-size: 12px; color: var(--mute); transition: opacity .4s; white-space: nowrap; }
+  .lbl { position: fixed; z-index: 2; left: 0; top: 0; font-size: 12px; font-weight: 800; line-height: 1.15; padding: 4px 8px 4px 7px; border-radius: 8px; background: rgba(255,250,244,.9); border-left: 3px solid var(--ok); white-space: nowrap; opacity: 0; transition: opacity .25s; pointer-events: none; box-shadow: 0 2px 8px rgba(42,33,27,.08); }
+  .lbl small { display: block; font-weight: 600; font-size: 10.5px; color: var(--mute); }
+  @media (min-aspect-ratio: 1/1) {
+    .card { left: 6vw; right: auto; bottom: auto; top: 50%; transform: translateY(-46%); max-width: 360px; }
+    .card.on { transform: translateY(-50%); }
+    .shade { top: 0; bottom: 0; right: auto; width: 44vw; height: auto; background: linear-gradient(90deg, rgba(239,230,218,.95) 48%, rgba(239,230,218,0)); }
+  }
+  @media (prefers-reduced-motion: reduce) { .card, .lbl, .hint { transition: none; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="bar" id="bar"></div>
+<div class="tag"><b>АриШоп</b>3D САНАА · 2026-12-29</div>
+<div class="note">Демо · хэмжээний хүснэгт нь ЖИШЭЭ · зураг: АриШоп-ын жинхэнэ бараа</div>
+<div class="shade"></div>
+
+<div class="card" data-ch="0"><div class="num">01 · 3D ХЭМЖЭЭ</div><h2>Захиалахаасаа өмнө өмсөж үз</h2><p>Солонгосоос ирсэн барааг буцааж солих удаан, хэцүү. Тиймээс хэмжээг эхлээд 3D дээр шалгая.</p></div>
+<div class="card" data-ch="1"><div class="num">02 · БИЕЭ ОРУУЛ</div><h2>Өндөр, биеийн хэлбэр</h2>
+  <div class="row"><label for="h">Өндөр</label><input id="h" type="range" min="150" max="190" step="1" value="165"><output id="ho">165 см</output></div>
+  <div class="row"><label for="b">Биеийн хэлбэр</label><input id="b" type="range" min="0" max="2" step="0.05" value="1"><output id="bo">дунд</output></div>
+  <p class="small" id="bodyTxt">Тооцоолсон: цээж — · бүсэлхий — · ташаа — см. Метрээр хэмжсэн бол дараа нь засна.</p></div>
+<div class="card" data-ch="2"><div class="num">03 · ӨМСГӨ</div><h2>Бараа биед чинь</h2>
+  <div class="item"><img id="thumb" alt="Цамц Silk хийцтэй" crossorigin="anonymous"><span>Цамц Silk хийцтэй</span></div>
+  <div class="sizes" id="sizes"></div>
+  <p class="small">Хэмжээ дарж солиод хувцас хэрхэн өөрчлөгдөхийг хар. Хуруугаараа хажуу тийш чирвэл эргэнэ.</p></div>
+<div class="card" data-ch="3"><div class="num">04 · ТААРЦЫН ЗУРАГ</div><h2>Хаана бариу, хаана сул</h2><p>Өнгө нь бие ба хувцасны хоорондох зайг харуулна.</p>
+  <div class="legend"><span><i style="background:var(--bad)"></i>хэт бариу</span><span><i style="background:var(--tight)"></i>бариу</span><span><i style="background:var(--ok)"></i>тохиромжтой</span><span><i style="background:var(--loose)"></i>сул</span></div>
+  <div class="sizes" id="sizes2"></div></div>
+<div class="card" data-ch="4"><div class="num">05 · УРТ</div><h2>Хаана хүрэх вэ</h2><p id="lenTxt">—</p></div>
+<div class="card" data-ch="5"><div class="num">06 · САНАЛ</div><h2 id="recTitle">Танд: M</h2><p>Бодит хувилбарт хэмжээ тань энэ утсанд хадгалагдаж, дараагийн хувцсанд автоматаар санал болгоно.</p><a class="cta" href="https://arishopkorea.vercel.app/">Дэлгүүр рүү</a></div>
+
+<div class="lbl" id="l0"></div><div class="lbl" id="l1"></div><div class="lbl" id="l2"></div>
+
+<main><section></section><section></section><section></section><section></section><section></section><section></section></main>
+<div class="hint" id="hint">↓ доош гүйлгэ · хажуу тийш чирж эргүүл</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || /[?&]rm=1/.test(location.search);
+const SITE = 'https://arishopkorea.vercel.app/';
+// main-ийн garments/index.json: "Цамц Silk хийцтэй": "867ded82e93f.png" (600×728)
+const ITEM = { name: 'Цамц Silk хийцтэй', file: 'garments/867ded82e93f.png', w: 600, h: 728 };
+// ЖИШЭЭ хэмжээний хүснэгт (см). Жинхэнэд нь барааны Coupang хуудасны хүснэгтээс авна.
+const CHART = {
+  S: { chest: 90,  waist: 80, hip: 94,  len: 60 },
+  M: { chest: 96,  waist: 86, hip: 100, len: 62 },
+  L: { chest: 102, waist: 92, hip: 106, len: 64 },
+};
+const SIZE_KEYS = Object.keys(CHART);
+const Q = new URLSearchParams(location.search);
+
+// ---------- state ----------
+const st = { height: 165, build: 1, size: 'M', rec: 'M' };
+function body() {
+  const H = st.height, bf = 0.92 + 0.09 * st.build;
+  return { H, chest: H * 0.53 * bf, waist: H * 0.44 * Math.pow(bf, 1.4), hip: H * 0.565 * bf };
+}
+// girth (см) → эллипсийн «a» радиус (м). b = 0.72a үед C ≈ 2π a √((1+0.72²)/2) = 5.475a
+const G2R = (g) => g / 100 / 5.475;
+const R2G = (r) => r * 547.5;
+
+// ---------- renderer ----------
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xefe6da);
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 40);
+
+scene.add(new THREE.HemisphereLight(0xfff6ec, 0xb9a48c, 1.5));
+const key = new THREE.DirectionalLight(0xffffff, 2.1); key.position.set(1.6, 2.6, 2.2); scene.add(key);
+const rim = new THREE.DirectionalLight(0xffd9c2, 1.1); rim.position.set(-2, 1.6, -1.8); scene.add(rim);
+
+const root = new THREE.Group(); scene.add(root);           // эргэлт
+const fig = new THREE.Group(); fig.scale.z = 0.72; root.add(fig); // эллипс хөндлөн огтлол
+
+// шал дээрх зөөлөн сүүдэр
+{
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'); const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(60,40,25,.32)'); gr.addColorStop(1, 'rgba(60,40,25,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.55), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.002; root.add(m);
+}
+
+const clay = new THREE.MeshStandardMaterial({ color: 0xe9dccb, roughness: 0.62, metalness: 0 });
+let bodyMesh, limbs = new THREE.Group(); fig.add(limbs);
+let profile = []; // [{y, r}] өсөх y-ээр
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+
+function levels(B) {
+  const H = B.H / 100;
+  return { H, crotch: 0.47 * H, hip: 0.525 * H, waist: 0.615 * H, chest: 0.72 * H, shoulder: 0.815 * H, neck: 0.845 * H };
+}
+function bodyR(y) {
+  if (y <= profile[0].y) return profile[0].r;
+  for (let i = 1; i < profile.length; i++) if (profile[i].y >= y) {
+    const a = profile[i - 1], b = profile[i]; return lerp(a.r, b.r, (y - a.y) / (b.y - a.y));
+  }
+  return profile[profile.length - 1].r;
+}
+
+function buildBody() {
+  const B = body(), L = levels(B);
+  const hipA = G2R(B.hip), waistA = G2R(B.waist), chestA = G2R(B.chest), neckR = 0.034 * L.H;
+  const pts = [
+    [hipA * 0.86, L.crotch], [hipA, L.hip], [lerp(hipA, waistA, 0.55), (L.hip + L.waist) / 2], [waistA, L.waist],
+    [lerp(waistA, chestA, 0.6), (L.waist + L.chest) / 2], [chestA, L.chest], [chestA * 0.99, L.shoulder - 0.03 * L.H],
+    [chestA * 0.84, L.shoulder], [neckR * 1.5, L.shoulder + 0.017 * L.H], [neckR, L.neck],
+  ].map(([r, y]) => new THREE.Vector3(r, y, 0));
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const s = curve.getPoints(70);
+  profile = s.map((p) => ({ y: p.y, r: p.x })).sort((a, b) => a.y - b.y);
+  const lathe = [new THREE.Vector2(0.001, L.crotch - 0.004), ...s.map((p) => new THREE.Vector2(p.x, p.y)), new THREE.Vector2(0.001, L.neck + 0.002)];
+  if (bodyMesh) { bodyMesh.geometry.dispose(); fig.remove(bodyMesh); }
+  bodyMesh = new THREE.Mesh(new THREE.LatheGeometry(lathe, 72), clay); fig.add(bodyMesh);
+
+  limbs.children.forEach((c) => c.geometry.dispose()); limbs.clear();
+  // толгой, хүзүү
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.062 * L.H, 40, 28), clay);
+  head.scale.set(0.86, 1.08, 1.25); head.position.y = 0.925 * L.H; limbs.add(head);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(neckR * 0.95, neckR, 0.05 * L.H, 24), clay); neck.position.y = L.neck + 0.02 * L.H; limbs.add(neck);
+  // хөл
+  const legR = hipA * 0.42, legLen = L.crotch - 0.03;
+  for (const sx of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(legR, legLen - legR * 2, 8, 20), clay);
+    leg.position.set(sx * hipA * 0.46, L.crotch / 2 + 0.008, 0); leg.scale.x = 0.9; limbs.add(leg);
+  }
+  // гар
+  const armR = 0.024 * L.H, armLen = 0.34 * L.H;
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(armR, armLen, 8, 18), clay);
+    arm.position.set(sx * (chestA * 0.93 + armR + 0.012 + Math.sin(0.1) * armLen / 2), L.shoulder - 0.012 - armLen / 2 * Math.cos(0.1), 0);
+    arm.rotation.z = sx * 0.1; limbs.add(arm);
+  }
+  return { B, L };
+}
+
+// ---------- хувцасны бүрхүүл (таарцын шейдер) ----------
+const shellMat = new THREE.ShaderMaterial({
+  transparent: true, side: THREE.DoubleSide, depthWrite: true,
+  uniforms: { uHeat: { value: 0 }, uAlpha: { value: 0 }, uTime: { value: 0 } },
+  vertexShader: /* glsl */`
+    attribute float ease; varying float vEase; varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+    void main(){ vEase = ease; vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0);
+      vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: /* glsl */`
+    uniform float uHeat, uAlpha, uTime; varying float vEase; varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+    vec3 heat(float e){
+      vec3 bad=vec3(.84,.27,.27), tight=vec3(.88,.63,.2), ok=vec3(.18,.6,.42), loose=vec3(.29,.5,.82);
+      if(e<0.0) return bad;
+      if(e<4.0) return mix(bad, tight, e/4.0);
+      if(e<6.0) return mix(tight, ok, (e-4.0)/2.0);
+      if(e<12.0) return ok;
+      return mix(ok, loose, clamp((e-12.0)/4.0,0.0,1.0));
+    }
+    void main(){
+      vec3 n = normalize(vN); if(!gl_FrontFacing) n = -n;
+      float lam = .68 + .36*max(dot(n, normalize(vec3(.5,.8,.6))),0.0);
+      float fres = pow(1.0-abs(dot(n,vV)), 2.0);
+      vec3 cloth = vec3(.97,.95,.92);
+      float weave = 0.0;
+      vec3 col = mix(cloth, heat(vEase), uHeat*.88) * (lam + weave) + fres*.18;
+      // таарцын «долгион»: өнгө доороос дээш урсаж орно
+      float sweep = smoothstep(uHeat*1.25-.25, uHeat*1.25, 1.0-vUv.y);
+      col = mix(col, cloth*(lam+weave)+fres*.18, sweep*(1.0-step(.999,uHeat)));
+      gl_FragColor = vec4(col, uAlpha*mix(.97, .88+fres*.12, uHeat));
+    }`,
+});
+const shell = new THREE.Mesh(new THREE.BufferGeometry(), shellMat); shell.renderOrder = 2; fig.add(shell);
+const sleeves = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BufferGeometry(), shellMat); m.renderOrder = 2; fig.add(m); return m; });
+
+function garmentGirth(L, y, C, Bd) {
+  // бүсүүдийн хооронд шугаман; мөрнөөс дээш биеэ дагана
+  if (y >= L.chest) { const t = (y - L.chest) / (L.shoulder - L.chest); const eChest = C.chest - Bd.chest; return R2G(bodyR(y)) + lerp(eChest, 3, smooth(t)); }
+  if (y >= L.waist) return lerp(C.waist, C.chest, (y - L.waist) / (L.chest - L.waist));
+  if (y >= L.hip) return lerp(C.hip, C.waist, (y - L.hip) / (L.waist - L.hip));
+  return C.hip + (L.hip - y) * 100 * 0.12; // ташаанаас доош бага зэрэг дэлгэрнэ
+}
+function bodyGirthForEase(L, y) { return y < L.hip ? R2G(bodyR(L.hip)) : R2G(bodyR(y)); }
+
+let curShellKey = '';
+function buildShell(grow, drape) {
+  const B = body(), L = levels(B), C = CHART[st.size];
+  const k = [st.height, st.build, st.size, grow.toFixed(3), drape.toFixed(3)].join('|');
+  if (k === curShellKey) return; curShellKey = k;
+  const top = L.shoulder + 0.014 * L.H, hemFull = L.shoulder - C.len / 100;
+  const hem = lerp(top - 0.02, hemFull, grow);
+  const N = 56, SEG = 72;
+  const ys = [], rs = [], es = [];
+  for (let i = 0; i <= N; i++) {
+    const y = lerp(hem, top, i / N);
+    const bR = bodyR(Math.max(y, L.crotch + 0.002)) + 0.0025;
+    const gG = garmentGirth(L, y, C, B);
+    const e = y >= L.chest ? (C.chest - B.chest) : gG - bodyGirthForEase(L, y);
+    const gR = Math.max(G2R(gG), bR + 0.0015);
+    ys.push(y); rs.push(lerp(bR + 0.001, gR, drape)); es.push(e);
+  }
+  // хүзүүний хэсгийг биед наана
+  rs[N] = Math.max(bodyR(top) + 0.003, rs[N] * 0.96);
+  const pos = [], nor = [], uv = [], ease = [], idx = [];
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= SEG; j++) {
+    const a = j / SEG * Math.PI * 2, r = rs[i];
+    pos.push(Math.sin(a) * r, ys[i], Math.cos(a) * r);
+    const dr = (rs[Math.min(i + 1, N)] - rs[Math.max(i - 1, 0)]), dy = (ys[Math.min(i + 1, N)] - ys[Math.max(i - 1, 0)]) || 1e-4;
+    const nx = 1, ny = -dr / dy, l = Math.hypot(nx, ny);
+    nor.push(Math.sin(a) * nx / l, ny / l, Math.cos(a) * nx / l);
+    uv.push(j / SEG, i / N); ease.push(es[i]);
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < SEG; j++) {
+    const a = i * (SEG + 1) + j, b = a + SEG + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('ease', new THREE.Float32BufferAttribute(ease, 1));
+  g.setIndex(idx);
+  shell.geometry.dispose(); shell.geometry = g;
+  // богино ханцуй: гарын дээд хэсгийг бүрхэнэ
+  const chestA = G2R(B.chest), armR = 0.024 * L.H, slLen = 0.1 * L.H * grow, eS = C.chest - B.chest;
+  const slR = armR + 0.006 + clamp(eS, 0, 16) * 0.0007;
+  sleeves.forEach((m, i) => {
+    const sx = i ? 1 : -1;
+    m.geometry.dispose();
+    const sg = new THREE.CylinderGeometry(slR, slR * 1.08, Math.max(slLen, 0.001), 40, 6, true);
+    sg.setAttribute('ease', new THREE.Float32BufferAttribute(new Array(sg.attributes.position.count).fill(eS), 1));
+    m.geometry = sg;
+    m.position.set(sx * (chestA * 0.93 + armR + 0.012 + Math.sin(0.1) * slLen / 2), L.shoulder - 0.006 - slLen / 2 * Math.cos(0.1), 0);
+    m.rotation.z = sx * 0.1; m.visible = grow > 0.05;
+  });
+}
+
+// ---------- метр тууз (цээж, бүсэлхий, ташаа) ----------
+const tapeMat = new THREE.MeshStandardMaterial({ color: 0xD32F3C, roughness: 0.5 });
+const tapes = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.BufferGeometry(), tapeMat); m.rotation.x = Math.PI / 2; fig.add(m); return m; });
+let tapeKey = '';
+function buildTapes(t) {
+  const L = levels(body()); const k = st.height + '|' + st.build + '|' + t.toFixed(3);
+  if (k === tapeKey) return; tapeKey = k;
+  [L.chest, L.waist, L.hip].forEach((y, i) => {
+    const ti = clamp(t * 1.6 - i * 0.3, 0, 1);
+    tapes[i].visible = ti > 0.001;
+    tapes[i].geometry.dispose();
+    tapes[i].geometry = new THREE.TorusGeometry(bodyR(y) + 0.005, 0.0042, 6, 96, Math.max(ti, 0.001) * Math.PI * 2);
+    tapes[i].position.y = y; tapes[i].rotation.z = -Math.PI / 2 + 0.2 * i;
+  });
+}
+
+// ---------- жинхэнэ барааны зураг (хавтгай карт) ----------
+const loader = new THREE.TextureLoader(); loader.setCrossOrigin('anonymous');
+const itemTex = loader.load(SITE + ITEM.file); itemTex.colorSpace = THREE.SRGBColorSpace; itemTex.anisotropy = 4;
+const cardW = 0.36, cardH = cardW * ITEM.h / ITEM.w;
+const itemCard = new THREE.Mesh(new THREE.PlaneGeometry(cardW, cardH), new THREE.MeshBasicMaterial({ map: itemTex, transparent: true, toneMapped: false, depthWrite: false }));
+itemCard.renderOrder = 3; scene.add(itemCard);
+document.getElementById('thumb').src = SITE + ITEM.file;
+
+// ---------- текст шошго ----------
+const lbls = [0, 1, 2].map((i) => document.getElementById('l' + i));
+const ZONES = ['Цээж', 'Бүсэлхий', 'Ташаа'];
+function verdict(e) {
+  if (e < 0) return ['хэт бариу', 'var(--bad)'];
+  if (e < 4) return ['бариу', 'var(--tight)'];
+  if (e <= 12) return ['тохиромжтой', 'var(--ok)'];
+  return ['сул', 'var(--loose)'];
+}
+function eases(size) {
+  const B = body(), C = CHART[size];
+  return { chest: C.chest - B.chest, waist: C.waist - B.waist, hip: C.hip - B.hip };
+}
+function recommend() {
+  let best = 'M', bs = 1e9;
+  for (const s of SIZE_KEYS) {
+    const e = eases(s);
+    let sc = Math.abs(e.chest - 8) + 0.5 * Math.abs(e.hip - 7);
+    for (const v of [e.chest, e.waist, e.hip]) if (v < 2) sc += 40 + (2 - v) * 5;
+    if (sc < bs) { bs = sc; best = s; }
+  }
+  return best;
+}
+
+// ---------- UI ----------
+const hIn = document.getElementById('h'), bIn = document.getElementById('b');
+const BUILD_TXT = (v) => v < 0.5 ? 'нарийн' : v < 1.5 ? 'дунд' : 'өргөн';
+function sizeButtons(el) {
+  el.innerHTML = SIZE_KEYS.map((s) => `<button data-s="${s}">${s}<span class="rec"></span></button>`).join('');
+  el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; st.size = b.dataset.s; refreshUI(); });
+}
+sizeButtons(document.getElementById('sizes')); sizeButtons(document.getElementById('sizes2'));
+let bodyDirty = true;
+function refreshUI() {
+  const B = body();
+  st.rec = recommend();
+  document.getElementById('ho').textContent = st.height + ' см';
+  document.getElementById('bo').textContent = BUILD_TXT(st.build);
+  document.getElementById('bodyTxt').textContent = `Тооцоолсон: цээж ${Math.round(B.chest)} · бүсэлхий ${Math.round(B.waist)} · ташаа ${Math.round(B.hip)} см. Метрээр хэмжсэн бол дараа нь засна.`;
+  document.querySelectorAll('.sizes button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.s === st.size);
+    b.querySelector('.rec').textContent = b.dataset.s === st.rec ? 'САНАЛ' : '';
+  });
+  const C = CHART[st.size], L = levels(B);
+  const below = Math.round((L.hip - (L.shoulder - C.len / 100)) * 100);
+  document.getElementById('lenTxt').textContent = below >= 0
+    ? `${st.size} хэмжээний урт ${C.len} см: ташаанаас ойролцоогоор ${below} см доош хүрнэ. Хажуугаас харахад өмд/юбкатай хэрхэн зохихыг шууд харна.`
+    : `${st.size} хэмжээний урт ${C.len} см: ташаанаас ойролцоогоор ${-below} см дээр дуусна — богино загвар.`;
+  document.getElementById('recTitle').textContent = 'Танд: ' + st.rec;
+}
+hIn.addEventListener('input', () => { st.height = +hIn.value; bodyDirty = true; refreshUI(); });
+bIn.addEventListener('input', () => { st.build = +bIn.value; bodyDirty = true; refreshUI(); });
+if (Q.get('h')) { st.height = +Q.get('h'); hIn.value = st.height; }
+if (Q.get('s') && CHART[Q.get('s')]) st.size = Q.get('s');
+refreshUI();
+
+// хажуу тийш чирэх → эргүүлэх
+let userRot = 0, dragX = null, rotVel = 0;
+canvas.addEventListener('pointerdown', (e) => { dragX = e.clientX; canvas.style.cursor = 'grabbing'; });
+addEventListener('pointerup', () => { dragX = null; canvas.style.cursor = 'grab'; });
+addEventListener('pointermove', (e) => { if (dragX == null) return; const d = e.clientX - dragX; dragX = e.clientX; userRot += d * 0.012; rotVel = d * 0.012; });
+
+// ---------- бүлэг бүрийн камер ----------
+// az: эргэлт (рад), zoom: 1 = бүтэн бие, fy: харах цэгийн өндөр (биеийн өндрийн хувь), fx: фигурын x шилжилт
+const SHOTS = [
+  { az: -0.35, zoom: 1.0,  fy: 0.52, fx: -0.17, grow: 0, drape: 0, heat: 0, tape: 0, card: 0 },
+  { az: 0.0,   zoom: 0.92, fy: 0.56, fx: 0.0,   grow: 0, drape: 0, heat: 0, tape: 1, card: 1 },
+  { az: 0.25,  zoom: 0.92, fy: 0.56, fx: 0.0,   grow: 1, drape: 1, heat: 0, tape: 0, card: 2 },
+  { az: -0.15, zoom: 0.8,  fy: 0.62, fx: -0.06, grow: 1, drape: 1, heat: 1, tape: 0, card: 3 },
+  { az: 1.35,  zoom: 0.9,  fy: 0.56, fx: 0.0,   grow: 1, drape: 1, heat: 1, tape: 0, card: 4, hem: 1 },
+  { az: 0.4,   zoom: 1.0,  fy: 0.52, fx: 0.0,   grow: 1, drape: 1, heat: 1, tape: 0, card: 5 },
+];
+const cur = { az: 0, zoom: 1, fy: 0.52, fx: 0, grow: 0, drape: 0, heat: 0, tape: 0, hem: 0, fly: 0 };
+
+// урт харуулах шугам (хажуу харагдац)
+const hemLine = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0035, 6, 96), tapeMat); hemLine.rotation.x = Math.PI / 2; fig.add(hemLine);
+
+const cards = [...document.querySelectorAll('.card')];
+const bar = document.getElementById('bar'), hint = document.getElementById('hint');
+let W = 1, Hh = 1, portrait = true;
+function resize() {
+  W = innerWidth; Hh = innerHeight; portrait = W / Hh < 1;
+  renderer.setSize(W, Hh, false); camera.aspect = W / Hh; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+function scrollP() {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  if (Q.get('p')) return +Q.get('p');
+  return max > 0 ? scrollY / max * (SHOTS.length - 1) : 0;
+}
+
+let last = performance.now(), activeCard = -1, t0 = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const time = (now - t0) / 1000;
+  if (bodyDirty) { buildBody(); bodyDirty = false; curShellKey = ''; tapeKey = ''; }
+  const B = body(), L = levels(B);
+
+  const p = clamp(scrollP(), 0, SHOTS.length - 1);
+  const i0 = Math.floor(p), i1 = Math.min(i0 + 1, SHOTS.length - 1);
+  // бүлэг дотор эхний 35%-д тогтвортой, дараа нь шилжинэ
+  const f = smooth((p - i0 - 0.35) / 0.65);
+  const A = SHOTS[i0], Bs = SHOTS[i1];
+  const k = reduce ? 1 : 1 - Math.pow(0.0015, dt);
+  for (const key of ['az', 'zoom', 'fy', 'fx', 'grow', 'drape', 'heat', 'tape']) {
+    const target = lerp(A[key], Bs[key], f);
+    cur[key] = lerp(cur[key], target, (key === 'grow' || key === 'drape') ? Math.min(1, k * 0.8) : k);
+  }
+  cur.hem = lerp(cur.hem, lerp(A.hem || 0, Bs.hem || 0, f), k);
+  // зураг биед «нисэж» орох (2-р бүлэг рүү шилжих үед)
+  const flyT = clamp((p - 1.35) / 0.65, 0, 1);
+  cur.fly = reduce ? (flyT > 0.5 ? 1 : 0) : lerp(cur.fly, flyT, k);
+
+  const shotCard = clamp(Math.round(p), 0, SHOTS.length - 1);
+  if (shotCard !== activeCard) { activeCard = shotCard; cards.forEach((c) => c.classList.toggle('on', +c.dataset.ch === shotCard)); }
+  bar.style.width = (p / (SHOTS.length - 1) * 100) + '%';
+  hint.style.opacity = p > 0.15 ? 0 : 1;
+
+  // эргэлт
+  if (dragX == null) { rotVel *= Math.pow(0.02, dt); userRot += rotVel * (reduce ? 0 : 0.3); }
+  const idle = (!reduce && p < 0.4) ? Math.sin(time * 0.5) * 0.35 : 0;
+  root.rotation.y = cur.az + userRot + idle;
+  root.position.x = portrait ? cur.fx * (L.H / 1.65) : 0;
+
+  buildTapes(cur.tape);
+  buildShell(clamp(cur.grow, 0, 1), clamp(cur.drape, 0, 1));
+  shellMat.uniforms.uAlpha.value = clamp(cur.grow * 3, 0, 1);
+  shellMat.uniforms.uHeat.value = clamp(cur.heat, 0, 1);
+  shell.visible = cur.grow > 0.005;
+
+  const C = CHART[st.size], hemY = L.shoulder - C.len / 100;
+  hemLine.visible = cur.hem > 0.02;
+  hemLine.position.y = hemY; const hr = Math.max(bodyR(Math.max(hemY, L.crotch + 0.002)), G2R(garmentGirth(L, hemY, C, B))) + 0.006;
+  hemLine.scale.set(hr * clamp(cur.hem * 1.2, 0.001, 1), hr * clamp(cur.hem * 1.2, 0.001, 1), 1);
+
+  // камер: биеийн өндрөөс хамаарсан зай
+  const figH = L.H * 1.02;
+  const vFrac = portrait ? 0.52 : 0.84;          // фигур дэлгэцийн өндрийн хэдэн хувийг эзлэх
+  const zm = portrait ? cur.zoom : Math.max(cur.zoom, 0.94);
+  let visH = figH * zm / vFrac;
+  const minVisH = (portrait ? 0.95 : 0.6) / camera.aspect; // өргөнөөр багтах
+  visH = Math.max(visH, minVisH * zm);
+  const dist = visH / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const fy = (portrait ? cur.fy : 0.53) * L.H;
+  camera.position.set(0, fy + 0.05, dist);
+  camera.lookAt(0, fy, 0);
+  // фигурыг дэлгэцийн дээд хэсэгт (утас) эсвэл баруун талд (дэлгэц) байрлуулна
+  const nx = portrait ? 0 : 0.3, ny = portrait ? 0.34 : 0;
+  camera.setViewOffset(W, Hh, -nx * W / 2, ny * Hh / 2, W, Hh);
+
+  // барааны карт: эхэнд фигурын хажууд хөвнө, дараа нь цээж рүү нисэж орно
+  const f2 = cur.fly;
+  const sideX = (portrait ? 0.2 : 0.42) * (L.H / 1.65), bob = reduce ? 0 : Math.sin(time * 1.3) * 0.015;
+  const sx = lerp(root.position.x + sideX + cardW * 0.5, root.position.x, f2);
+  const sy = lerp(L.chest - 0.02 + bob, L.chest - 0.05, f2);
+  itemCard.position.set(sx, sy, lerp(0.05, 0.12, f2));
+  itemCard.rotation.y = lerp(-0.35 + (reduce ? 0 : Math.sin(time * 0.7) * 0.12), 0, f2);
+  const show1 = 1 - smooth((p - 0.4) / 0.4);       // 1-р бүлэгт бага зэрэг бүдгэрнэ
+  const sc = lerp(1, 0.5, f2) * (f2 > 0 ? 1 : lerp(0.75, 1, show1));
+  itemCard.scale.setScalar(sc);
+  itemCard.material.opacity = (f2 > 0.001 ? (1 - smooth((f2 - 0.55) / 0.45)) : lerp(0.35, 1, show1)) * (p > 2.2 ? 0 : 1);
+  itemCard.visible = itemCard.material.opacity > 0.01;
+
+  renderer.render(scene, camera);
+  placeLabels(p, B, L);
+  requestAnimationFrame(frame);
+}
+
+const v3 = new THREE.Vector3();
+function placeLabels(p, B, L) {
+  const showMeasure = Math.abs(p - 1) < 0.45;
+  const showFit = p > 2.6 && p < 3.5;
+  const e = eases(st.size);
+  const vals = [e.chest, e.waist, e.hip], girths = [B.chest, B.waist, B.hip];
+  [L.chest, L.waist, L.hip].forEach((y, i) => {
+    const el = lbls[i];
+    if (!showMeasure && !showFit) { el.style.opacity = 0; return; }
+    // фигурын баруун ирмэг (дэлгэц дээр)
+    v3.set(0, y, 0); root.localToWorld(v3); v3.x += Math.max(bodyR(y), G2R(CHART[st.size].chest)) + 0.03; v3.project(camera);
+    const x = (v3.x * 0.5 + 0.5) * W, yy = (-v3.y * 0.5 + 0.5) * Hh;
+    let html, col;
+    if (showMeasure) { html = `${ZONES[i]} ${Math.round(girths[i])} см<small>тооцоолсон</small>`; col = 'var(--red)'; }
+    else { const [t, c] = verdict(vals[i]); const s = vals[i] >= 0 ? '+' : '−'; html = `${ZONES[i]} ${s}${Math.abs(Math.round(vals[i]))} см<small>${t}</small>`; col = c; }
+    if (el.innerHTML !== html) el.innerHTML = html;
+    el.style.borderLeftColor = col;
+    const lw = el.offsetWidth || 110;
+    const px = Math.min(x, W - lw - 8);
+    el.style.transform = `translate(${px}px, ${yy - 16}px)`;
+    el.style.opacity = 1;
+  });
+}
+
+requestAnimationFrame(frame);
+window.__ready = true;
+</script>
+</body>
+</html>
